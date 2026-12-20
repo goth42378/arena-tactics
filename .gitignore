@@ -1,0 +1,11 @@
+node_modules/
+dist/
+build/
+coverage/
+*.log
+.DS_Store
+Thumbs.db
+tools/node/
+.vite/
+replays/local_*.json
+reports/local_*.json

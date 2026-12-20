@@ -1,0 +1,216 @@
+import type { ClassId, FactionId, TraitDefinition, TraitId } from '@arena/shared';
+
+export const FACTION_TRAITS: TraitDefinition[] = [
+  {
+    id: 'crimson_empire',
+    name: '赤锋帝国',
+    kind: 'faction',
+    color: '#e11d48',
+    description: '赤锋棋子通过普攻与受击(0.5秒冷却)积累战意，每层+2%攻速与+1%伤害增幅。战斗结束清空。',
+    breakpoints: [
+      { count: 2, summary: '开启战意(上限10层)；首次接敌获10%最大生命护盾', params: { maxStacks: 10, contactShieldPct: 0.10, omnivampAtMax: 0, ccResistAtMax: 0, startFull: 0, cheatDeath: 0 } },
+      { count: 4, summary: '首次接敌护盾18%；满战意获12%全能吸血', params: { maxStacks: 10, contactShieldPct: 0.18, omnivampAtMax: 0.12, ccResistAtMax: 0, startFull: 0, cheatDeath: 0 } },
+      { count: 6, summary: '首次接敌护盾25%；上限15层；满层获25%控制抗性', params: { maxStacks: 15, contactShieldPct: 0.25, omnivampAtMax: 0.12, ccResistAtMax: 0.25, startFull: 0, cheatDeath: 0 } },
+      { count: 8, summary: '开局满战意；首次低于30%血获1.5秒无敌并恢复20%最大生命', params: { maxStacks: 15, contactShieldPct: 0.25, omnivampAtMax: 0.15, ccResistAtMax: 0.30, startFull: 1, cheatDeath: 1, healPct: 0.20, invulnSec: 1.5 } },
+    ],
+  },
+  {
+    id: 'astral_council',
+    name: '星环议会',
+    kind: 'faction',
+    color: '#38bdf8',
+    description: '星环棋子施法为其他星环友军回蓝并积累能量，达到次数后向敌方最密集区召唤星落(星落不二次触发被动)。',
+    breakpoints: [
+      { count: 2, summary: '施法为其他星环回3蓝', params: { manaShare: 3, starfallCasts: 0, starfallDmg: 0 } },
+      { count: 4, summary: '回5蓝；每累计5次有效施法触发星落(220魔伤)', params: { manaShare: 5, starfallCasts: 5, starfallDmg: 220 } },
+      { count: 6, summary: '回7蓝；每累计4次有效施法触发强化星落(380魔伤+1秒晕)', params: { manaShare: 7, starfallCasts: 4, starfallDmg: 380, stunSec: 1.0 } },
+    ],
+  },
+  {
+    id: 'emerald_grove',
+    name: '翡翠森域',
+    kind: 'faction',
+    color: '#10b981',
+    description: '战斗中周期性治疗并成长双攻与生命，至多成长6层，每场战斗后重置。',
+    breakpoints: [
+      { count: 2, summary: '每4秒回复5%最大生命，+3%攻击与法强(最多6层)', params: { intervalSec: 4, healPct: 0.05, statPct: 0.03, maxHpPct: 0, maxStacks: 6 } },
+      { count: 4, summary: '每4秒回复8%最大生命，+5%攻击与法强(最多6层)', params: { intervalSec: 4, healPct: 0.08, statPct: 0.05, maxHpPct: 0, maxStacks: 6 } },
+      { count: 6, summary: '每3秒回复10%最大生命，+7%攻击法强与+6%最大生命(最多6层)', params: { intervalSec: 3, healPct: 0.10, statPct: 0.07, maxHpPct: 0.06, maxStacks: 6 } },
+    ],
+  },
+  {
+    id: 'night_pact',
+    name: '夜幕契约',
+    kind: 'faction',
+    color: '#a855f7',
+    description: '标记敌方生命比例最低(相同时取有效生命最低)单位为猎物，夜幕单位对其造成额外伤害。',
+    breakpoints: [
+      { count: 2, summary: '对猎物伤害+20%', params: { preyDmgAmp: 0.20, killHealPct: 0, killAsBonus: 0, killDodge: 0, remark: 0 } },
+      { count: 3, summary: '对猎物+25%；猎物阵亡时参与者回15%生命', params: { preyDmgAmp: 0.25, killHealPct: 0.15, killAsBonus: 0, killDodge: 0, remark: 1 } },
+      { count: 5, summary: '对猎物+35%；击杀回20%血并获4秒+35%攻速与30%闪避且重标猎物', params: { preyDmgAmp: 0.35, killHealPct: 0.20, killAsBonus: 0.35, killDodge: 0.30, remark: 1 } },
+    ],
+  },
+  {
+    id: 'clockwork_forge',
+    name: '铸械工坊',
+    kind: 'faction',
+    color: '#f59e0b',
+    description: '召唤不占人口的机械造物(重装壁垒/自动炮台/能量中枢)，属性随铸械棋子总星级成长，备战期可切换与摆位。',
+    breakpoints: [
+      { count: 2, summary: '召唤基础机械造物(系数1.0)', params: { tier: 1, statMult: 1.0 } },
+      { count: 3, summary: '强化造物(系数1.35)并解锁强化技能', params: { tier: 2, statMult: 1.35 } },
+      { count: 5, summary: '终极形态造物(系数1.85)与全面强化技能', params: { tier: 3, statMult: 1.85 } },
+    ],
+  },
+  {
+    id: 'sky_hunters',
+    name: '苍穹猎团',
+    kind: 'faction',
+    color: '#06b6d4',
+    description: '根据与目标的六边形距离获得伤害加成(最多5层)，高档持续射击同目标叠加破甲。',
+    breakpoints: [
+      { count: 2, summary: '每距目标1格伤害+4%(最多5层=+20%)', params: { dmgPerHex: 0.04, maxHexStacks: 5, focusShredPerHit: 0, maxFocusShred: 0 } },
+      { count: 4, summary: '每格+7%(最多35%)；连续攻击同目标每次+6%破甲(最多30%)', params: { dmgPerHex: 0.07, maxHexStacks: 5, focusShredPerHit: 0.06, maxFocusShred: 0.30 } },
+    ],
+  },
+  {
+    id: 'nether_court',
+    name: '幽冥王庭',
+    kind: 'faction',
+    color: '#6366f1',
+    description: '友方非召唤物首次阵亡强化幽冥单位；4幽冥使幽冥棋子首次死亡3秒后以35%血复生一次(不重复复生)。',
+    breakpoints: [
+      { count: 2, summary: '每名友军首死为幽冥棋子+6攻击/法强与+5双抗', params: { deathAdAp: 6, deathResist: 5, revive: 0, reviveHpPct: 0, reviveDelaySec: 3 } },
+      { count: 4, summary: '每名友军首死+10攻击/法强与+8双抗；幽冥首死3秒后35%血复生一次', params: { deathAdAp: 10, deathResist: 8, revive: 1, reviveHpPct: 0.35, reviveDelaySec: 3 } },
+    ],
+  },
+  {
+    id: 'gold_sail_guild',
+    name: '金帆商会',
+    kind: 'faction',
+    color: '#eab308',
+    description: '参与玩家战斗积累商会货物，可随时按4/8/12/18/26/36档兑换金币、装备、高费棋子或高级强化。',
+    breakpoints: [
+      { count: 2, summary: 'PvP 胜+1货物 / 负+2货物', params: { winCargo: 1, lossCargo: 2 } },
+      { count: 3, summary: 'PvP 胜+2货物 / 负+3货物', params: { winCargo: 2, lossCargo: 3 } },
+    ],
+  },
+];
+
+export const CLASS_TRAITS: TraitDefinition[] = [
+  {
+    id: 'vanguard',
+    name: '重卫',
+    kind: 'class',
+    color: '#64748b',
+    description: '重卫单位获得高额护甲与魔法抗性，高档额外减伤。',
+    breakpoints: [
+      { count: 2, summary: '+25护甲与魔抗', params: { armor: 25, mr: 25, dmgReduction: 0 } },
+      { count: 4, summary: '+55护甲与魔抗', params: { armor: 55, mr: 55, dmgReduction: 0 } },
+      { count: 6, summary: '+85护甲与魔抗，12%全伤害减免', params: { armor: 85, mr: 85, dmgReduction: 0.12 } },
+    ],
+  },
+  {
+    id: 'brawler',
+    name: '斗士',
+    kind: 'class',
+    color: '#dc2626',
+    description: '斗士单位获得额外百分比最大生命值。',
+    breakpoints: [
+      { count: 2, summary: '+20%最大生命值', params: { hpPct: 0.20 } },
+      { count: 4, summary: '+40%最大生命值', params: { hpPct: 0.40 } },
+      { count: 6, summary: '+65%最大生命值', params: { hpPct: 0.65 } },
+    ],
+  },
+  {
+    id: 'blademaster',
+    name: '剑士',
+    kind: 'class',
+    color: '#f97316',
+    description: '剑士获得攻击速度与全能吸血。',
+    breakpoints: [
+      { count: 2, summary: '+20%攻速', params: { asBonus: 0.20, omnivamp: 0 } },
+      { count: 4, summary: '+45%攻速，+12%全能吸血', params: { asBonus: 0.45, omnivamp: 0.12 } },
+      { count: 6, summary: '+70%攻速，+20%全能吸血', params: { asBonus: 0.70, omnivamp: 0.20 } },
+    ],
+  },
+  {
+    id: 'ranger',
+    name: '游侠',
+    kind: 'class',
+    color: '#14b8a6',
+    description: '游侠提升攻击速度并在周期性攻击时触发追加射击。',
+    breakpoints: [
+      { count: 2, summary: '+15%攻速', params: { asBonus: 0.15, extraShotEvery: 0 } },
+      { count: 4, summary: '+25%攻速，每第4次攻击追加一次射击(75%伤害)', params: { asBonus: 0.25, extraShotEvery: 4, extraShotMult: 0.75 } },
+      { count: 6, summary: '+35%攻速，每第3次攻击追加一次射击(85%伤害)', params: { asBonus: 0.35, extraShotEvery: 3, extraShotMult: 0.85 } },
+    ],
+  },
+  {
+    id: 'mage',
+    name: '法师',
+    kind: 'class',
+    color: '#3b82f6',
+    description: '法师获得额外法术强度。',
+    breakpoints: [
+      { count: 2, summary: '+25法强', params: { ap: 25 } },
+      { count: 4, summary: '+55法强', params: { ap: 55 } },
+      { count: 6, summary: '+90法强', params: { ap: 90 } },
+    ],
+  },
+  {
+    id: 'shadowblade',
+    name: '影刃',
+    kind: 'class',
+    color: '#9333ea',
+    description: '影刃获得暴击率、暴击伤害并在高档击杀加速。',
+    breakpoints: [
+      { count: 2, summary: '+20%暴击率', params: { critChance: 0.20, critMult: 0, killAsBonus: 0 } },
+      { count: 4, summary: '+35%暴击率，+25%暴击伤害', params: { critChance: 0.35, critMult: 0.25, killAsBonus: 0 } },
+      { count: 6, summary: '+50%暴击率，+40%暴击伤害，击杀获4秒+35%攻速', params: { critChance: 0.50, critMult: 0.40, killAsBonus: 0.35 } },
+    ],
+  },
+  {
+    id: 'priest',
+    name: '祭司',
+    kind: 'class',
+    color: '#22c55e',
+    description: '增强治疗与护盾效果，高档为全队提供周期性恢复。',
+    breakpoints: [
+      { count: 2, summary: '治疗与护盾效果+20%', params: { healShieldAmp: 0.20, teamHealIntervalSec: 0, teamHealPct: 0 } },
+      { count: 4, summary: '治疗与护盾+40%，每5秒全队恢复6%最大生命', params: { healShieldAmp: 0.40, teamHealIntervalSec: 5, teamHealPct: 0.06 } },
+      { count: 6, summary: '治疗与护盾+65%，每4秒全队恢复10%最大生命', params: { healShieldAmp: 0.65, teamHealIntervalSec: 4, teamHealPct: 0.10 } },
+    ],
+  },
+  {
+    id: 'warlock',
+    name: '术士',
+    kind: 'class',
+    color: '#c026d3',
+    description: '延长施加的负面状态持续时间，高档施法削弱目标护甲与魔抗。',
+    breakpoints: [
+      { count: 2, summary: '负面状态持续时间+15%', params: { debuffDurAmp: 0.15, shredPct: 0, shredDurSec: 0 } },
+      { count: 4, summary: '负面持续+25%；施法削弱目标20%双抗4秒', params: { debuffDurAmp: 0.25, shredPct: 0.20, shredDurSec: 4 } },
+      { count: 6, summary: '负面持续+40%；施法削弱目标32%双抗5秒', params: { debuffDurAmp: 0.40, shredPct: 0.32, shredDurSec: 5 } },
+    ],
+  },
+];
+
+export const ALL_TRAITS: TraitDefinition[] = [...FACTION_TRAITS, ...CLASS_TRAITS];
+
+export const TRAIT_BY_ID: Record<TraitId, TraitDefinition> = Object.fromEntries(
+  ALL_TRAITS.map((t) => [t.id, t])
+) as Record<TraitId, TraitDefinition>;
+
+export const FACTION_IDS: FactionId[] = FACTION_TRAITS.map((t) => t.id as FactionId);
+export const CLASS_IDS: ClassId[] = CLASS_TRAITS.map((t) => t.id as ClassId);
+
+export function getActiveBreakpoint(traitId: TraitId, count: number) {
+  const def = TRAIT_BY_ID[traitId];
+  if (!def) return null;
+  let active = null;
+  for (const bp of def.breakpoints) {
+    if (count >= bp.count) active = bp;
+  }
+  return active;
+}

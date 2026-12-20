@@ -1,0 +1,127 @@
+{
+  "gameVersion": "0.1.0",
+  "rulesVersion": "s1-v0.1.0",
+  "seasonId": "s1_kings_strife",
+  "seasonName": "第一赛季：诸王纷争",
+  "playersCount": 8,
+  "board": {
+    "playerRows": 4,
+    "totalRows": 8,
+    "cols": 7,
+    "benchSize": 10,
+    "maxItemsPerUnit": 3
+  },
+  "playerDefaults": {
+    "startingHp": 100,
+    "startingGold": 6,
+    "startingLevel": 3,
+    "startingXp": 0,
+    "minLevel": 3,
+    "maxLevel": 9
+  },
+  "economy": {
+    "baseIncome": 5,
+    "stage1BaseIncome": [2, 3, 4],
+    "winBonus": 1,
+    "shopRefreshCost": 2,
+    "buyXpCost": 4,
+    "buyXpAmount": 4,
+    "naturalXpPerRound": 2,
+    "interestStep": 10,
+    "baseMaxInterest": 5,
+    "streakBonuses": [
+      { "minStreak": 0, "bonus": 0 },
+      { "minStreak": 2, "bonus": 1 },
+      { "minStreak": 4, "bonus": 2 },
+      { "minStreak": 5, "bonus": 3 }
+    ],
+    "levelXp": {
+      "3": 6,
+      "4": 10,
+      "5": 16,
+      "6": 24,
+      "7": 36,
+      "8": 52
+    }
+  },
+  "poolSizesByCost": {
+    "1": 36,
+    "2": 30,
+    "3": 24,
+    "4": 16,
+    "5": 10
+  },
+  "shopSlots": 5,
+  "shopOddsByLevel": {
+    "3": { "1": 0.75, "2": 0.25, "3": 0.0, "4": 0.0, "5": 0.0 },
+    "4": { "1": 0.55, "2": 0.30, "3": 0.15, "4": 0.0, "5": 0.0 },
+    "5": { "1": 0.40, "2": 0.35, "3": 0.22, "4": 0.03, "5": 0.0 },
+    "6": { "1": 0.25, "2": 0.35, "3": 0.32, "4": 0.08, "5": 0.0 },
+    "7": { "1": 0.15, "2": 0.25, "3": 0.38, "4": 0.20, "5": 0.02 },
+    "8": { "1": 0.10, "2": 0.18, "3": 0.30, "4": 0.34, "5": 0.08 },
+    "9": { "1": 0.05, "2": 0.12, "3": 0.23, "4": 0.40, "5": 0.20 }
+  },
+  "combat": {
+    "tickSec": 0.05,
+    "baseDurationSec": 30,
+    "overtimeMaxSec": 10,
+    "overtimeDamageRampPerSec": 0.15,
+    "overtimeHealReductionPerSec": 0.07,
+    "stageBaseDamage": {
+      "1": 0,
+      "2": 2,
+      "3": 5,
+      "4": 8,
+      "5": 11,
+      "6": 15,
+      "7": 20,
+      "8": 25,
+      "9": 30
+    },
+    "damagePerSurvivingUnitByStar": {
+      "1": 1,
+      "2": 2,
+      "3": 3
+    },
+    "tieBothTakeBaseDamage": true,
+    "maxStagesHardCap": 9
+  },
+  "pacing": {
+    "stage1Rounds": 3,
+    "roundsPerStage": 7,
+    "auctionRoundInStage": 4,
+    "pveRoundInStage": 7,
+    "augmentStages": [2, 3, 4],
+    "finalShowdownStartStage": 7,
+    "prepTimersSec": {
+      "normal": 30,
+      "fast": 15,
+      "infinite": 0
+    }
+  },
+  "auction": {
+    "lotsPerAuction": 3,
+    "durationSec": 20,
+    "grantRoundIncomeOnAuction": false,
+    "grantNaturalXpOnAuction": false
+  },
+  "permanentGrowth": {
+    "chiyu": {
+      "takedownsPerStack": 3,
+      "adPerStack": 2,
+      "maxBonusAd": 40
+    },
+    "taiwei": {
+      "hpPerSurvivedPvp": 20,
+      "maxBonusHp": 400
+    }
+  },
+  "merchantRewards": [
+    { "tier": 1, "costCargo": 4, "kind": "gold", "amount": 4, "label": "4 金币" },
+    { "tier": 2, "costCargo": 8, "kind": "random_component", "amount": 1, "label": "随机散件 ×1" },
+    { "tier": 3, "costCargo": 12, "kind": "choose_cost3_champ", "options": 4, "label": "三费棋子四选一" },
+    { "tier": 4, "costCargo": 18, "kind": "choose_crafted_item", "options": 3, "label": "成装三选一" },
+    { "tier": 5, "costCargo": 26, "kind": "choose_cost5_champ", "options": 3, "label": "五费棋子三选一" },
+    { "tier": 6, "costCargo": 36, "kind": "choose_high_augment", "options": 3, "label": "高级战略强化三选一" }
+  ]
+}
