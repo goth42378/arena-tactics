@@ -1,0 +1,1061 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { AuctionResult, CombatResult, ConstructType, PlayerAction, TraitId, UnitInstance } from '@arena/shared';
+import { SeededRng } from '@arena/shared';
+import {
+  ALL_TRAITS,
+  AUGMENT_BY_ID,
+  CHAMPION_BY_ID,
+  ITEM_BY_ID,
+  MECHANICAL_CONSTRUCTS,
+  SEASON1_RULES,
+  TRAIT_BY_ID,
+  combineComponents,
+  getActiveBreakpoint,
+  getSellValue,
+  isComponent,
+  isConsumable,
+} from '@arena/content';
+import { MatchEngine } from '@arena/game-core';
+import { runAiTurnsForCurrentPhase } from '@arena/ai-sdk';
+import { SEVEN_AI_OPPONENTS } from '@arena/bots';
+import { exportMatchReplay, MatchReplayFile } from '@arena/replay';
+import { ArenaCanvas } from '../pixi/ArenaCanvas';
+import { COST_COLORS, ClientSettings, saveReplayToLibrary } from '../state/settings';
+import { AuctionModal } from '../ui/AuctionModal';
+import { AugmentModal } from '../ui/AugmentModal';
+import { ChampionArt } from '../ui/ChampionArt';
+import { CombatStatsDrawer } from '../ui/CombatStatsDrawer';
+
+interface GameViewProps {
+  settings: ClientSettings;
+  onOpenSettings: () => void;
+  onOpenCodex: () => void;
+  onExitMenu: () => void;
+  onOpenReplay: (replay: MatchReplayFile) => void;
+}
+
+const HUMAN_ID = 'human';
+
+function createSoloMatch(seed: number) {
+  const players = [
+    { playerId: HUMAN_ID, name: '你 (执政官)', isHuman: true, botId: 'human' },
+    ...SEVEN_AI_OPPONENTS.map((bot, i) => ({
+      playerId: `ai_${i}`,
+      name: `${bot.meta.code} ${bot.meta.name}`,
+      isHuman: false,
+      botId: bot.meta.id,
+    })),
+  ];
+  const engine = new MatchEngine({
+    matchId: `solo_${seed}`,
+    seed,
+    recordCombatEvents: true,
+    players,
+  });
+  const botMap = new Map(SEVEN_AI_OPPONENTS.map((b, i) => [`ai_${i}`, b]));
+  return { engine, botMap, aiRng: new SeededRng(seed ^ 0x9e3779b9) };
+}
+
+export const GameView: React.FC<GameViewProps> = ({
+  settings,
+  onOpenSettings,
+  onOpenCodex,
+  onExitMenu,
+  onOpenReplay,
+}) => {
+  const sessionRef = useRef<ReturnType<typeof createSoloMatch> | null>(null);
+  if (!sessionRef.current) {
+    sessionRef.current = createSoloMatch(Math.floor(Date.now() % 10000000));
+  }
+
+  const [, setTick] = useState(0);
+  const refresh = useCallback(() => setTick((v) => v + 1), []);
+
+  const [viewingPlayerId, setViewingPlayerId] = useState<string>(HUMAN_ID);
+  const [selectedUnitId, setSelectedUnitId] = useState<string | null>(null);
+  const [selectedItemIndex, setSelectedItemIndex] = useState<number | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+
+  // Combat playback & auction reveal overlays
+  const [activeCombat, setActiveCombat] = useState<{
+    result: CombatResult;
+    opponentName: string;
+    roundKey: string;
+    isPve: boolean;
+  } | null>(null);
+  const [combatSpeed, setCombatSpeed] = useState<number>(settings.combatSpeed);
+  const [combatPaused, setCombatPaused] = useState(false);
+  const [combatClock, setCombatClock] = useState({ cur: 0, total: 0 });
+  const [auctionReveal, setAuctionReveal] = useState<AuctionResult | null>(null);
+  const [savedReplay, setSavedReplay] = useState<MatchReplayFile | null>(null);
+
+  // Prep timer countdown
+  const getPrepSeconds = useCallback((stage: number) => {
+    if (settings.prepTimerMode === 'infinite') return 999;
+    const base = stage === 1 ? 22 : stage <= 3 ? 28 : 34;
+    return settings.prepTimerMode === 'fast' ? Math.max(10, Math.round(base * 0.45)) : base;
+  }, [settings.prepTimerMode]);
+
+  const [prepSecLeft, setPrepSecLeft] = useState<number>(() => getPrepSeconds(1));
+
+  const showToast = useCallback((msg: string) => {
+    setToast(msg);
+  }, []);
+
+  useEffect(() => {
+    if (!toast) return;
+    const id = window.setTimeout(() => setToast(null), 2200);
+    return () => window.clearTimeout(id);
+  }, [toast]);
+
+  const engine = sessionRef.current.engine;
+  const obs = engine.getObservation(HUMAN_ID);
+  const humanInternal = engine.getPlayer(HUMAN_ID)!;
+  const viewingPlayer = engine.getPlayer(viewingPlayerId) ?? humanInternal;
+  const isViewingSelf = viewingPlayer.playerId === HUMAN_ID;
+
+  // Persist replay once when match ends
+  useEffect(() => {
+    if (engine.isFinished() && !savedReplay) {
+      const rep = exportMatchReplay(engine);
+      saveReplayToLibrary(rep);
+      setSavedReplay(rep);
+    }
+  }, [engine, engine.phase, savedReplay]);
+
+  const dispatchAction = useCallback(
+    (action: PlayerAction, successNote?: string) => {
+      if (activeCombat) return false;
+      const res = sessionRef.current!.engine.applyAction(HUMAN_ID, action);
+      if (!res.ok) {
+        showToast(res.reason ?? '操作无效');
+        return false;
+      }
+      if (res.events && res.events.length > 0) {
+        showToast(res.events.join(' · '));
+      } else if (successNote) {
+        showToast(successNote);
+      }
+      refresh();
+      return true;
+    },
+    [activeCombat, refresh, showToast]
+  );
+
+  // Trigger combat resolution for current round
+  const startCombatRound = useCallback(() => {
+    const sess = sessionRef.current!;
+    const eng = sess.engine;
+    if (eng.isFinished() || activeCombat || eng.phase === 'auction') return;
+
+    if (eng.phase === 'augment_select') {
+      runAiTurnsForCurrentPhase(eng, sess.botMap, sess.aiRng);
+      eng.resolveAugmentPhase();
+    }
+
+    // Run all 7 AI planning turns fairly via read-only PlayerObservation
+    runAiTurnsForCurrentPhase(eng, sess.botMap, sess.aiRng);
+    const summary = eng.resolveCombatPhase();
+
+    // Find human's combat pairing (or first pairing if human already eliminated & spectating!)
+    const pairing =
+      summary.pairings.find((p) => p.team0PlayerId === HUMAN_ID || p.team1PlayerId === HUMAN_ID) ??
+      summary.pairings[0];
+
+    setSelectedUnitId(null);
+    setSelectedItemIndex(null);
+    setViewingPlayerId(HUMAN_ID);
+
+    if (pairing) {
+      // Orient CombatResult perspective so human is visually bottom (Team 0) if human was team1
+      const isHumanTeam1 = pairing.team1PlayerId === HUMAN_ID && !pairing.isGhost;
+      const oppName = isHumanTeam1
+        ? (eng.getPlayer(pairing.team0PlayerId)?.name ?? '对手')
+        : pairing.team1Name;
+      setCombatPaused(false);
+      setActiveCombat({
+        result: pairing.result,
+        opponentName: oppName,
+        roundKey: summary.roundKey,
+        isPve: pairing.isPve,
+      });
+    } else {
+      setPrepSecLeft(getPrepSeconds(eng.stage));
+    }
+    refresh();
+  }, [activeCombat, getPrepSeconds, refresh]);
+
+  const finishCombatPlayback = useCallback(() => {
+    setActiveCombat(null);
+    setCombatClock({ cur: 0, total: 0 });
+    const eng = sessionRef.current!.engine;
+    setPrepSecLeft(getPrepSeconds(eng.stage));
+
+    // If human was eliminated and game continues, auto-advance remaining AI rounds cleanly or let user watch
+    refresh();
+  }, [getPrepSeconds, refresh]);
+
+  // Prep timer ticker (pauses during combat, auction, augment_select, finished, or infinite mode)
+  useEffect(() => {
+    if (
+      activeCombat ||
+      auctionReveal ||
+      combatPaused ||
+      engine.phase !== 'planning' ||
+      !humanInternal.alive ||
+      settings.prepTimerMode === 'infinite'
+    ) {
+      return;
+    }
+    const timer = window.setInterval(() => {
+      setPrepSecLeft((prev) => {
+        if (prev <= 1) {
+          window.setTimeout(() => startCombatRound(), 0);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [activeCombat, auctionReveal, combatPaused, engine.phase, humanInternal.alive, settings.prepTimerMode, startCombatRound]);
+
+  // Handle Stage 2/3/4 Augment Selection
+  const handleChooseAugment = useCallback(
+    (augmentId: string) => {
+      const sess = sessionRef.current!;
+      const eng = sess.engine;
+      eng.applyAction(HUMAN_ID, { type: 'CHOOSE_AUGMENT', augmentId });
+      runAiTurnsForCurrentPhase(eng, sess.botMap, sess.aiRng);
+      eng.resolveAugmentPhase();
+      showToast(`已选择强化符文：${AUGMENT_BY_ID[augmentId]?.name ?? augmentId}`);
+      setPrepSecLeft(getPrepSeconds(eng.stage));
+      refresh();
+    },
+    [getPrepSeconds, refresh, showToast]
+  );
+
+  // Handle Stage X-4 Sealed-Bid Second-Price Auction
+  const handleSubmitAuctionBid = useCallback(
+    (lotIndex: number | null, amount: number) => {
+      const sess = sessionRef.current!;
+      const eng = sess.engine;
+      eng.applyAction(HUMAN_ID, { type: 'SUBMIT_AUCTION_BID', lotIndex, amount });
+      runAiTurnsForCurrentPhase(eng, sess.botMap, sess.aiRng);
+      const res = eng.resolveAuctionPhase();
+      setAuctionReveal(res);
+      refresh();
+    },
+    [refresh]
+  );
+
+  // Keyboard hotkeys (D / F / E / Space / P / 1..5)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      if (e.code === settings.hotkeys.pause) {
+        setCombatPaused((p) => !p);
+        return;
+      }
+      if (e.code === settings.hotkeys.returnHome) {
+        e.preventDefault();
+        setViewingPlayerId(HUMAN_ID);
+        return;
+      }
+      if (activeCombat || engine.phase !== 'planning' || !humanInternal.alive) return;
+
+      if (e.code === settings.hotkeys.refresh) {
+        dispatchAction({ type: 'REFRESH_SHOP' });
+      } else if (e.code === settings.hotkeys.buyXp) {
+        dispatchAction({ type: 'BUY_XP' });
+      } else if (e.code === settings.hotkeys.sell && selectedUnitId) {
+        if (dispatchAction({ type: 'SELL_UNIT', instanceId: selectedUnitId }, '已出售棋子')) {
+          setSelectedUnitId(null);
+        }
+      } else if (e.key >= '1' && e.key <= '5') {
+        dispatchAction({ type: 'BUY_SHOP', slotIndex: Number(e.key) - 1 });
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [activeCombat, dispatchAction, engine.phase, humanInternal.alive, selectedUnitId, settings.hotkeys]);
+
+  // Selected unit lookup
+  const selectedUnit: UnitInstance | null = useMemo(() => {
+    if (!selectedUnitId) return null;
+    return [...viewingPlayer.board, ...viewingPlayer.bench].find((u) => u.instanceId === selectedUnitId) ?? null;
+  }, [selectedUnitId, viewingPlayer]);
+
+  // Live item combine preview helper
+  const getCombinePreview = (itemIndex: number | null, unit: UnitInstance): string | null => {
+    if (itemIndex === null) return null;
+    const itemId = humanInternal.itemsInventory[itemIndex];
+    if (!itemId || !isComponent(itemId)) return null;
+    const existingComp = unit.items.find((id) => isComponent(id));
+    if (!existingComp) return null;
+    const crafted = combineComponents(existingComp, itemId);
+    return crafted ? `合成 → ${crafted.name}` : null;
+  };
+
+  const handleEquipOrConsume = useCallback(
+    (itemIndex: number, targetInstanceId: string) => {
+      const iid = humanInternal.itemsInventory[itemIndex];
+      if (!iid) return;
+      if (isConsumable(iid)) {
+        if (dispatchAction({ type: 'USE_CONSUMABLE', itemIndex, targetInstanceId }, `使用了 ${ITEM_BY_ID[iid]?.name}`)) {
+          setSelectedItemIndex(null);
+        }
+      } else {
+        if (dispatchAction({ type: 'EQUIP_ITEM', itemIndex, targetInstanceId })) {
+          setSelectedItemIndex(null);
+        }
+      }
+    },
+    [dispatchAction, humanInternal.itemsInventory]
+  );
+
+  const handleRestartMatch = () => {
+    sessionRef.current = createSoloMatch(Math.floor(Date.now() % 10000000) + 13);
+    setActiveCombat(null);
+    setAuctionReveal(null);
+    setSavedReplay(null);
+    setSelectedUnitId(null);
+    setSelectedItemIndex(null);
+    setViewingPlayerId(HUMAN_ID);
+    setPrepSecLeft(getPrepSeconds(1));
+    refresh();
+  };
+
+  const fastFinishAfterElimination = () => {
+    const sess = sessionRef.current!;
+    const eng = sess.engine;
+    while (!eng.isFinished()) {
+      runAiTurnsForCurrentPhase(eng, sess.botMap, sess.aiRng);
+      if (eng.phase === 'augment_select') eng.resolveAugmentPhase();
+      else if (eng.phase === 'auction') eng.resolveAuctionPhase();
+      else eng.resolveCombatPhase();
+    }
+    refresh();
+  };
+
+  // Sorted traits for Left Rail
+  const traitRows = useMemo(() => {
+    const counts = viewingPlayer.activeTraits;
+    return ALL_TRAITS.filter((t) => (counts[t.id] ?? 0) > 0)
+      .map((t) => {
+        const cnt = counts[t.id] ?? 0;
+        const bp = getActiveBreakpoint(t.id as TraitId, cnt);
+        return { trait: t, count: cnt, activeBp: bp };
+      })
+      .sort((a, b) => (b.activeBp ? 1 : 0) - (a.activeBp ? 1 : 0) || b.count - a.count);
+  }, [viewingPlayer.activeTraits]);
+
+  const sortedStandings = useMemo(
+    () =>
+      [...engine.players].sort((a, b) => {
+        if (a.alive !== b.alive) return a.alive ? -1 : 1;
+        if (!a.alive) return a.placement - b.placement;
+        return b.hp - a.hp || b.gold - a.gold;
+      }),
+    [engine.players, engine.roundIndex, engine.phase]
+  );
+
+  // Owned champion counts for Shop upgrade indicator
+  const ownedCounts = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const u of [...humanInternal.board, ...humanInternal.bench]) {
+      if (u.star === 1) map.set(u.championId, (map.get(u.championId) ?? 0) + 1);
+    }
+    return map;
+  }, [humanInternal.board, humanInternal.bench]);
+
+  const clockworkCount = viewingPlayer.activeTraits.clockwork_forge ?? 0;
+  const merchantActive = (viewingPlayer.activeTraits.gold_sail_guild ?? 0) >= 2 || viewingPlayer.merchantCargo >= 4;
+
+  return (
+    <div className="game-layout">
+      {toast && <div className="toast-banner">{toast}</div>}
+
+      {/* ==================== TOP HUD ==================== */}
+      <header className="top-hud">
+        <div className="hud-group">
+          <button className="btn btn-sm" onClick={onExitMenu}>
+            ← 主菜单
+          </button>
+          <span className="round-pill">回合 {engine.roundKey}</span>
+          <span className={`phase-badge ${activeCombat ? 'combat' : engine.phase === 'auction' ? 'auction' : ''}`}>
+            {activeCombat
+              ? `战斗中 · vs ${activeCombat.opponentName} (${combatClock.cur.toFixed(1)}s / ${combatClock.total.toFixed(1)}s)`
+              : engine.phase === 'auction'
+                ? '公共暗标拍卖'
+                : engine.phase === 'augment_select'
+                  ? '选择强化符文'
+                  : engine.getRoundType() === 'pve'
+                    ? '备战 · 野怪资源回合'
+                    : '备战 · 玩家对抗'}
+          </span>
+        </div>
+
+        <div className="hud-group">
+          {!activeCombat && engine.phase === 'planning' && humanInternal.alive && (
+            <>
+              <span style={{ fontSize: 13, fontWeight: 700, color: prepSecLeft <= 6 ? '#fb7185' : '#fef08a' }}>
+                {settings.prepTimerMode === 'infinite' ? '无限备战' : `倒计时 ${prepSecLeft}s`}
+              </span>
+              <button className="btn btn-gold btn-sm" onClick={startCombatRound}>
+                立即开战 ▶
+              </button>
+            </>
+          )}
+          {activeCombat && (
+            <>
+              <button className="btn btn-sm" onClick={() => setCombatPaused((p) => !p)}>
+                {combatPaused ? '继续 (P)' : '暂停 (P)'}
+              </button>
+              {([1, 2, 4] as const).map((spd) => (
+                <button
+                  key={spd}
+                  className={`btn btn-sm ${combatSpeed === spd ? 'btn-cyan' : ''}`}
+                  onClick={() => setCombatSpeed(spd)}
+                >
+                  {spd}x
+                </button>
+              ))}
+              <button className="btn btn-gold btn-sm" onClick={finishCombatPlayback}>
+                跳过回放 ⏭
+              </button>
+            </>
+          )}
+          {!humanInternal.alive && !engine.isFinished() && (
+            <button className="btn btn-gold btn-sm" onClick={fastFinishAfterElimination}>
+              快进至终局 ⏭
+            </button>
+          )}
+        </div>
+
+        <div className="hud-group">
+          <span className="pill" title="本局确定性随机种子">
+            Seed #{engine.seed}
+          </span>
+          <button className="btn btn-sm" onClick={onOpenCodex}>
+            图鉴
+          </button>
+          <button className="btn btn-sm" onClick={onOpenSettings}>
+            设置
+          </button>
+        </div>
+      </header>
+
+      {/* ==================== MIDDLE: TRAITS | ARENA | STANDINGS ==================== */}
+      <div className="middle-grid">
+        {/* Left Rail: Traits, Construct, Merchant Cargo, Augments */}
+        <aside className="panel left-rail">
+          <div className="rail-title">
+            <span>{isViewingSelf ? '己方羁绊' : `${viewingPlayer.name} 羁绊`}</span>
+            <span style={{ color: 'var(--cyan)' }}>
+              人口 {viewingPlayer.board.length}/{viewingPlayer.level}
+            </span>
+          </div>
+
+          {traitRows.length === 0 && (
+            <div style={{ fontSize: 12, color: 'var(--text-muted)', padding: '6px 2px' }}>上阵棋子即可激活羁绊</div>
+          )}
+          {traitRows.map(({ trait, count, activeBp }) => (
+            <div
+              key={trait.id}
+              className={`trait-row ${activeBp ? 'active' : ''}`}
+              style={{ borderLeftColor: activeBp ? trait.color : '#475569' }}
+              title={`${trait.description}\n${trait.breakpoints.map((b) => `(${b.count}) ${b.summary}`).join('\n')}`}
+            >
+              <div>
+                <div style={{ fontWeight: 700, color: activeBp ? '#f8fafc' : '#94a3b8' }}>{trait.name}</div>
+                <div style={{ fontSize: 10, color: 'var(--text-dim)' }}>
+                  {trait.breakpoints.map((b) => b.count).join(' / ')}
+                </div>
+              </div>
+              <span
+                className="pill"
+                style={{
+                  background: activeBp ? `${trait.color}33` : undefined,
+                  color: activeBp ? '#fef08a' : '#94a3b8',
+                  border: activeBp ? `1px solid ${trait.color}` : undefined,
+                }}
+              >
+                {count}
+              </span>
+            </div>
+          ))}
+
+          {/* Clockwork Forge Mechanical Construct Control */}
+          {isViewingSelf && clockworkCount >= 2 && (
+            <div style={{ marginTop: 6, padding: 8, borderRadius: 7, background: 'rgba(245,158,11,0.12)', border: '1px solid rgba(245,158,11,0.45)' }}>
+              <div style={{ fontSize: 11, fontWeight: 800, color: '#fde047', marginBottom: 5 }}>
+                铸械工坊 · 机械造物选择
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                {(['heavy_bastion', 'auto_turret', 'energy_nexus'] as ConstructType[]).map((ct) => {
+                  const spec = MECHANICAL_CONSTRUCTS[ct];
+                  const active = humanInternal.constructChoice.type === ct;
+                  return (
+                    <button
+                      key={ct}
+                      className={`btn btn-sm ${active ? 'btn-gold' : ''}`}
+                      style={{ justifyContent: 'flex-start', fontSize: 11 }}
+                      onClick={() =>
+                        dispatchAction(
+                          {
+                            type: 'SET_CONSTRUCT',
+                            constructType: ct,
+                            row: ct === 'heavy_bastion' ? 0 : ct === 'energy_nexus' ? 2 : 3,
+                            col: 3,
+                          },
+                          `切换机械造物：${spec.name}`
+                        )
+                      }
+                    >
+                      {spec.name}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Gold Sail Guild Cargo & 6-Tier Cashout */}
+          {isViewingSelf && merchantActive && (
+            <div style={{ marginTop: 6, padding: 8, borderRadius: 7, background: 'rgba(234,179,8,0.12)', border: '1px solid rgba(234,179,8,0.45)' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, fontWeight: 800, color: '#fde047', marginBottom: 5 }}>
+                <span>金帆商会货物</span>
+                <span>{humanInternal.merchantCargo} 点</span>
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 4 }}>
+                {SEASON1_RULES.merchantRewards.map((r) => (
+                  <button
+                    key={r.tier}
+                    className="btn btn-sm"
+                    disabled={humanInternal.merchantCargo < r.costCargo || Boolean(activeCombat)}
+                    title={r.label}
+                    style={{ fontSize: 10, padding: '3px 4px' }}
+                    onClick={() => dispatchAction({ type: 'REDEEM_MERCHANT', tier: r.tier })}
+                  >
+                    {r.costCargo}货·T{r.tier}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Augments */}
+          <div className="rail-title" style={{ marginTop: 8 }}>
+            <span>已选强化符文 ({viewingPlayer.augments.length}/3)</span>
+          </div>
+          {viewingPlayer.augments.length === 0 && (
+            <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>2-1 / 3-1 / 4-1 解锁强化符文</div>
+          )}
+          {viewingPlayer.augments.map((aid) => {
+            const aug = AUGMENT_BY_ID[aid];
+            return (
+              <div
+                key={aid}
+                style={{ padding: '5px 7px', borderRadius: 6, background: 'rgba(56,189,248,0.1)', border: '1px solid rgba(56,189,248,0.3)', fontSize: 11 }}
+                title={aug?.description}
+              >
+                <div style={{ fontWeight: 700, color: '#7dd3fc' }}>{aug?.name ?? aid}</div>
+                <div style={{ fontSize: 10, color: 'var(--text-dim)', marginTop: 2 }}>{aug?.description}</div>
+              </div>
+            );
+          })}
+        </aside>
+
+        {/* Center: PixiJS 8 8x7 Hex Arena */}
+        <main className="arena-stage">
+          {!isViewingSelf && !activeCombat && (
+            <div className="scout-banner">
+              <span>正在侦察对手：{viewingPlayer.name}</span>
+              <button className="btn btn-sm btn-cyan" onClick={() => setViewingPlayerId(HUMAN_ID)}>
+                返回己方棋盘 (Space)
+              </button>
+            </div>
+          )}
+
+          {selectedItemIndex !== null && isViewingSelf && !activeCombat && (
+            <div className="scout-banner" style={{ borderColor: '#fde047', color: '#fef08a' }}>
+              <span>
+                已选中装备【{ITEM_BY_ID[humanInternal.itemsInventory[selectedItemIndex]]?.name}】— 点击棋盘或备战席友军即可穿戴/合成
+              </span>
+              <button className="btn btn-sm" onClick={() => setSelectedItemIndex(null)}>
+                取消
+              </button>
+            </div>
+          )}
+
+          <ArenaCanvas
+            mode={activeCombat ? 'combat' : 'planning'}
+            friendlyUnits={viewingPlayer.board}
+            constructChoice={viewingPlayer.constructChoice}
+            showConstruct={clockworkCount >= 2}
+            combatResult={activeCombat?.result ?? null}
+            combatSpeed={combatSpeed}
+            combatPaused={combatPaused}
+            simplifiedVfx={settings.simplifiedVfx}
+            selectedUnitId={selectedUnitId}
+            selectedItemIndex={isViewingSelf ? selectedItemIndex : null}
+            allowDrag={isViewingSelf && !activeCombat && engine.phase === 'planning'}
+            onSelectUnit={(u, team) => {
+              if (!u) {
+                setSelectedUnitId(null);
+                return;
+              }
+              if (team === 0) setSelectedUnitId(u.instanceId);
+            }}
+            onHexClick={(arenaRow, col) => {
+              if (!isViewingSelf || activeCombat || engine.phase !== 'planning') return;
+              if (arenaRow >= 4 && selectedUnitId) {
+                if (dispatchAction({ type: 'MOVE_TO_BOARD', instanceId: selectedUnitId, row: arenaRow - 4, col })) {
+                  setSelectedUnitId(null);
+                }
+              }
+            }}
+            onMoveUnit={(instanceId, ownRow, col) => {
+              if (!isViewingSelf || activeCombat) return;
+              dispatchAction({ type: 'MOVE_TO_BOARD', instanceId, row: ownRow, col });
+            }}
+            onDropBenchUnit={(instanceId, ownRow, col) => {
+              if (!isViewingSelf || activeCombat) return;
+              dispatchAction({ type: 'MOVE_TO_BOARD', instanceId, row: ownRow, col });
+            }}
+            onDropItemOnUnit={(itemIndex, targetInstanceId) => {
+              if (!isViewingSelf || activeCombat) return;
+              handleEquipOrConsume(itemIndex, targetInstanceId);
+            }}
+            onCombatProgress={(cur, total) => setCombatClock({ cur, total })}
+            onCombatComplete={finishCombatPlayback}
+          />
+
+          {/* Selected Unit Inspector Popover */}
+          {selectedUnit && !activeCombat && (
+            <div className="panel unit-inspector">
+              {(() => {
+                const def = CHAMPION_BY_ID[selectedUnit.championId];
+                if (!def) return null;
+                const combineHint = isViewingSelf ? getCombinePreview(selectedItemIndex, selectedUnit) : null;
+                return (
+                  <>
+                    <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 6 }}>
+                      <ChampionArt championId={def.id} size={42} star={selectedUnit.star} />
+                      <div style={{ flex: 1 }}>
+                        <div style={{ fontWeight: 800, color: '#fef08a', fontSize: 14 }}>
+                          {def.name} {'★'.repeat(selectedUnit.star)}
+                        </div>
+                        <div style={{ fontSize: 11, color: 'var(--cyan)' }}>
+                          {TRAIT_BY_ID[def.faction]?.name} · {def.classes.map((c) => TRAIT_BY_ID[c]?.name).join('/')}
+                        </div>
+                      </div>
+                      <button className="btn btn-sm" onClick={() => setSelectedUnitId(null)}>
+                        ×
+                      </button>
+                    </div>
+                    <div style={{ fontSize: 11, color: '#cbd5e1', lineHeight: 1.4, marginBottom: 6 }}>
+                      <b>{def.ability.name}：</b>
+                      {def.ability.description}
+                    </div>
+                    {selectedUnit.growth && (
+                      <div style={{ padding: '4px 6px', borderRadius: 5, background: 'rgba(245,158,11,0.15)', color: '#fde047', fontSize: 11, marginBottom: 6 }}>
+                        永久成长：+{selectedUnit.growth.bonusValue} / +{selectedUnit.growth.maxBonus} (累计 {selectedUnit.growth.progress})
+                      </div>
+                    )}
+                    {selectedUnit.items.length > 0 && (
+                      <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginBottom: 6 }}>
+                        {selectedUnit.items.map((iid, idx) => (
+                          <span key={`${iid}_${idx}`} className="pill" style={{ borderLeft: `3px solid ${ITEM_BY_ID[iid]?.color}` }}>
+                            {ITEM_BY_ID[iid]?.name ?? iid}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                    {combineHint && (
+                      <div style={{ fontSize: 11, color: '#34d399', fontWeight: 700, marginBottom: 6 }}>{combineHint}</div>
+                    )}
+                    {isViewingSelf && (
+                      <div style={{ display: 'flex', gap: 6 }}>
+                        {selectedUnit.location === 'board' && (
+                          <button
+                            className="btn btn-sm"
+                            onClick={() => dispatchAction({ type: 'MOVE_TO_BENCH', instanceId: selectedUnit.instanceId })}
+                          >
+                            移回备战席
+                          </button>
+                        )}
+                        <button
+                          className="btn btn-sm btn-crimson"
+                          onClick={() => {
+                            if (dispatchAction({ type: 'SELL_UNIT', instanceId: selectedUnit.instanceId }, '已出售')) {
+                              setSelectedUnitId(null);
+                            }
+                          }}
+                        >
+                          出售 +{getSellValue(def.cost, selectedUnit.star)}g (E)
+                        </button>
+                      </div>
+                    )}
+                  </>
+                );
+              })()}
+            </div>
+          )}
+
+          {/* Live Combat Stats Drawer */}
+          <CombatStatsDrawer
+            combatResult={activeCombat?.result ?? engine.lastCombatPairings.find((p) => p.team0PlayerId === HUMAN_ID)?.result ?? null}
+            team0Label="我方阵容"
+            team1Label={activeCombat?.opponentName ?? '上轮对手'}
+          />
+        </main>
+
+        {/* Right Rail: 8-Player Standings & Scouting */}
+        <aside className="panel right-rail">
+          <div className="rail-title">
+            <span>八人积分榜 (点击侦察)</span>
+            <span>存活 {engine.getAlivePlayers().length}/8</span>
+          </div>
+          {sortedStandings.map((pl, idx) => {
+            const hpPct = Math.max(0, Math.min(100, pl.hp));
+            const topTraits = Object.entries(pl.activeTraits)
+              .filter(([tid, c]) => getActiveBreakpoint(tid as TraitId, c) !== null)
+              .sort((a, b) => b[1] - a[1])
+              .slice(0, 2)
+              .map(([tid, c]) => `${TRAIT_BY_ID[tid as TraitId]?.name}${c}`);
+            return (
+              <div
+                key={pl.playerId}
+                className={`standings-card ${pl.playerId === HUMAN_ID ? 'is-self' : ''} ${pl.playerId === viewingPlayerId ? 'is-viewing' : ''} ${!pl.alive ? 'is-dead' : ''}`}
+                onClick={() => setViewingPlayerId(pl.playerId)}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12 }}>
+                  <span style={{ fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    #{pl.alive ? idx + 1 : pl.placement} {pl.name}
+                  </span>
+                  <span style={{ fontWeight: 800, color: pl.hp <= 25 ? '#fb7185' : '#fef08a' }}>
+                    {pl.alive ? `${pl.hp} HP` : '已淘汰'}
+                  </span>
+                </div>
+                <div className="hp-bar-track">
+                  <div className={`hp-bar-fill ${pl.hp <= 25 ? 'low' : pl.hp <= 55 ? 'mid' : ''}`} style={{ width: `${hpPct}%` }} />
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10, color: 'var(--text-dim)' }}>
+                  <span>
+                    Lv.{pl.level} · {pl.gold}g
+                    {pl.winStreak >= 2 ? ` · ${pl.winStreak}连胜` : pl.lossStreak >= 2 ? ` · ${pl.lossStreak}连败` : ''}
+                  </span>
+                  <span>{topTraits.join(' ')}</span>
+                </div>
+              </div>
+            );
+          })}
+        </aside>
+      </div>
+
+      {/* ==================== BOTTOM DOCK: ITEMS + BENCH + ECON + SHOP ==================== */}
+      <footer className="bottom-dock">
+        {/* Row 1: Item Inventory | 10-Slot Bench | Sell Zone */}
+        <div className="bench-and-items">
+          <div className="panel items-tray">
+            {humanInternal.itemsInventory.length === 0 ? (
+              <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>装备栏空闲（击败野怪或拍卖获取）</span>
+            ) : (
+              humanInternal.itemsInventory.map((iid, idx) => {
+                const it = ITEM_BY_ID[iid];
+                return (
+                  <div
+                    key={`${iid}_${idx}`}
+                    draggable={!activeCombat && engine.phase === 'planning'}
+                    onDragStart={(e) => e.dataTransfer.setData('application/x-arena-item', String(idx))}
+                    onClick={() => setSelectedItemIndex(selectedItemIndex === idx ? null : idx)}
+                    className={`item-chip ${selectedItemIndex === idx ? 'selected' : ''}`}
+                    style={{ borderColor: it?.color ?? '#94a3b8' }}
+                    title={`${it?.name ?? iid}\n${it?.description ?? ''}\n点击或拖拽到己方棋子穿戴/合成`}
+                  >
+                    <span style={{ color: it?.color ?? '#f8fafc', fontWeight: 800, lineHeight: 1.1 }}>
+                      {(it?.name ?? iid).slice(0, 4)}
+                    </span>
+                    <span style={{ fontSize: 9, color: 'var(--text-dim)' }}>
+                      {it?.kind === 'component' ? '散件' : it?.kind === 'emblem' ? '纹章' : it?.kind === 'consumable' ? '消耗' : '成装'}
+                    </span>
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          <div className="panel bench-strip">
+            {Array.from({ length: SEASON1_RULES.board.benchSize }, (_, slot) => {
+              const unit = humanInternal.bench.find((u) => u.benchSlot === slot);
+              const def = unit ? CHAMPION_BY_ID[unit.championId] : null;
+              const combineHint = unit ? getCombinePreview(selectedItemIndex, unit) : null;
+              return (
+                <div
+                  key={slot}
+                  className={`bench-slot ${unit ? 'occupied' : ''} ${unit && selectedUnitId === unit.instanceId ? 'selected' : ''}`}
+                  style={{ borderColor: def ? COST_COLORS[def.cost] : undefined }}
+                  draggable={Boolean(unit) && !activeCombat && engine.phase === 'planning'}
+                  onDragStart={(e) => unit && e.dataTransfer.setData('application/x-arena-unit', unit.instanceId)}
+                  onDragOver={(e) => e.preventDefault()}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    const itemIdxStr = e.dataTransfer.getData('application/x-arena-item');
+                    if (itemIdxStr !== '' && unit) {
+                      handleEquipOrConsume(Number(itemIdxStr), unit.instanceId);
+                      return;
+                    }
+                    const dragUid = e.dataTransfer.getData('application/x-arena-unit');
+                    if (dragUid) {
+                      dispatchAction({ type: 'MOVE_TO_BENCH', instanceId: dragUid, benchSlot: slot });
+                    }
+                  }}
+                  onClick={() => {
+                    if (unit && selectedItemIndex !== null) {
+                      handleEquipOrConsume(selectedItemIndex, unit.instanceId);
+                      return;
+                    }
+                    if (unit) {
+                      setSelectedUnitId(selectedUnitId === unit.instanceId ? null : unit.instanceId);
+                    } else if (selectedUnitId) {
+                      dispatchAction({ type: 'MOVE_TO_BENCH', instanceId: selectedUnitId, benchSlot: slot });
+                      setSelectedUnitId(null);
+                    }
+                  }}
+                  title={
+                    unit && def
+                      ? `${def.name} ${unit.star}★${combineHint ? `\n${combineHint}` : '\n拖拽或点选后点击棋盘上阵'}`
+                      : `备战席 #${slot + 1}`
+                  }
+                >
+                  {unit && def ? (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '0 3px', width: '100%' }}>
+                      <ChampionArt championId={def.id} size={34} star={unit.star} />
+                      <div style={{ minWidth: 0, overflow: 'hidden' }}>
+                        <div style={{ fontSize: 10, fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                          {def.name}
+                        </div>
+                        {combineHint ? (
+                          <div style={{ fontSize: 9, color: '#34d399', fontWeight: 700 }}>可合成!</div>
+                        ) : (
+                          <div style={{ fontSize: 9, color: 'var(--text-dim)' }}>{def.cost}g</div>
+                        )}
+                      </div>
+                    </div>
+                  ) : (
+                    <span style={{ fontSize: 10, color: 'rgba(148,163,184,0.28)' }}>{slot + 1}</span>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
+          <div
+            className="sell-zone"
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={(e) => {
+              e.preventDefault();
+              const dragUid = e.dataTransfer.getData('application/x-arena-unit');
+              if (dragUid) dispatchAction({ type: 'SELL_UNIT', instanceId: dragUid }, '已出售棋子');
+            }}
+            onClick={() => {
+              if (selectedUnitId && isViewingSelf) {
+                if (dispatchAction({ type: 'SELL_UNIT', instanceId: selectedUnitId }, '已出售棋子')) {
+                  setSelectedUnitId(null);
+                }
+              }
+            }}
+          >
+            <span>出售区 (E)</span>
+            <span style={{ fontSize: 10, fontWeight: 500 }}>拖拽或点选出售</span>
+          </div>
+        </div>
+
+        {/* Row 2: Economy Controls | 5-Card Shop */}
+        <div className="shop-and-econ">
+          <div className="panel econ-box">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div>
+                <span style={{ fontSize: 15, fontWeight: 900, color: '#7dd3fc' }}>Lv.{obs.self.level}</span>
+                <span style={{ fontSize: 11, color: 'var(--text-dim)', marginLeft: 6 }}>
+                  {obs.self.level >= 9 ? '满级' : `${obs.self.xp}/${obs.self.xpToNext} XP`}
+                </span>
+              </div>
+              <div style={{ textAlign: 'right' }}>
+                <span style={{ fontSize: 18, fontWeight: 900, color: 'var(--gold-bright)' }}>{obs.self.gold}g</span>
+                <span
+                  style={{ fontSize: 11, color: '#34d399', marginLeft: 5 }}
+                  title={`下回合利息 +${obs.self.expectedInterest}g (上限 ${obs.self.maxInterest}g)`}
+                >
+                  +{obs.self.expectedInterest}息
+                </span>
+              </div>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 5, marginTop: 6 }}>
+              <button
+                className="btn btn-cyan btn-sm"
+                disabled={Boolean(activeCombat) || engine.phase !== 'planning' || obs.self.level >= 9 || obs.self.gold < 4}
+                onClick={() => dispatchAction({ type: 'BUY_XP' })}
+              >
+                买经验 4g (F)
+              </button>
+              <button
+                className="btn btn-gold btn-sm"
+                disabled={Boolean(activeCombat) || engine.phase !== 'planning' || obs.self.gold < obs.self.refreshCost}
+                onClick={() => dispatchAction({ type: 'REFRESH_SHOP' })}
+              >
+                刷新 {obs.self.refreshCost}g (D)
+              </button>
+            </div>
+
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 4 }}>
+              <button
+                className={`btn btn-sm ${obs.self.shopLocked ? 'btn-gold' : ''}`}
+                style={{ padding: '2px 8px', fontSize: 11 }}
+                disabled={Boolean(activeCombat) || engine.phase !== 'planning'}
+                onClick={() => dispatchAction({ type: 'TOGGLE_LOCK_SHOP' })}
+              >
+                {obs.self.shopLocked ? '已锁定商店' : '锁定商店'}
+              </button>
+              <span style={{ fontSize: 10, color: 'var(--text-dim)' }}>
+                {obs.self.winStreak >= 2 ? `${obs.self.winStreak}连胜` : obs.self.lossStreak >= 2 ? `${obs.self.lossStreak}连败` : '正常节奏'}
+              </span>
+            </div>
+          </div>
+
+          <div className="panel shop-strip">
+            {obs.self.shop.map((slot) => {
+              const def = slot.championId ? CHAMPION_BY_ID[slot.championId] : null;
+              const owned1 = def ? (ownedCounts.get(def.id) ?? 0) : 0;
+              const canAfford = obs.self.gold >= slot.cost;
+              const willUpgrade = owned1 >= 2;
+              return (
+                <div
+                  key={slot.slotIndex}
+                  className={`shop-card ${slot.purchased || !def ? 'purchased' : ''} ${!canAfford ? 'unaffordable' : ''} ${willUpgrade && !slot.purchased ? 'upgrade-glow' : ''}`}
+                  style={{ borderColor: def ? COST_COLORS[def.cost] : '#334155' }}
+                  onClick={() => {
+                    if (!slot.purchased && def && !activeCombat && engine.phase === 'planning') {
+                      dispatchAction({ type: 'BUY_SHOP', slotIndex: slot.slotIndex });
+                    }
+                  }}
+                >
+                  {def && !slot.purchased ? (
+                    <>
+                      <div style={{ display: 'flex', gap: 7, alignItems: 'center' }}>
+                        <ChampionArt championId={def.id} size={42} />
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                            <b style={{ fontSize: 13, color: '#f8fafc', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                              {def.name}
+                            </b>
+                            <span style={{ fontSize: 12, fontWeight: 900, color: 'var(--gold-bright)' }}>{def.cost}g</span>
+                          </div>
+                          <div style={{ fontSize: 10, color: 'var(--cyan)', marginTop: 2 }}>
+                            {TRAIT_BY_ID[def.faction]?.name} · {def.classes.map((c) => TRAIT_BY_ID[c]?.name).join('/')}
+                          </div>
+                          <div style={{ fontSize: 10, color: 'var(--text-dim)', marginTop: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                            {def.ability.name}
+                          </div>
+                        </div>
+                      </div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 4, fontSize: 10 }}>
+                        <span style={{ color: willUpgrade ? '#fde047' : owned1 === 1 ? '#38bdf8' : 'var(--text-muted)', fontWeight: 700 }}>
+                          {willUpgrade ? '★ 购入立即升星!' : owned1 === 1 ? '已有 1 张 (凑对)' : `快捷键 ${slot.slotIndex + 1}`}
+                        </span>
+                        {def.permanentGrowth && <span style={{ color: '#f59e0b', fontWeight: 700 }}>永久成长</span>}
+                      </div>
+                    </>
+                  ) : (
+                    <div style={{ margin: 'auto', fontSize: 11, color: 'var(--text-muted)' }}>已售罄</div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </footer>
+
+      {/* ==================== MODALS: AUGMENT / AUCTION / VICTORY ==================== */}
+      {!activeCombat && engine.phase === 'augment_select' && obs.self.pendingAugmentChoices && (
+        <AugmentModal
+          stage={engine.stage}
+          choices={obs.self.pendingAugmentChoices}
+          onChoose={handleChooseAugment}
+        />
+      )}
+
+      {!activeCombat && (engine.phase === 'auction' || auctionReveal) && (
+        <AuctionModal
+          roundKey={auctionReveal?.roundKey ?? engine.roundKey}
+          lots={obs.auctionLots}
+          playerGold={obs.self.gold}
+          maxInterest={obs.self.maxInterest}
+          opponents={obs.opponents}
+          revealResult={auctionReveal}
+          onSubmitBid={handleSubmitAuctionBid}
+          onCloseReveal={() => {
+            setAuctionReveal(null);
+            setPrepSecLeft(getPrepSeconds(engine.stage));
+          }}
+        />
+      )}
+
+      {engine.isFinished() && !activeCombat && (
+        <div className="modal-backdrop">
+          <div className="modal-card" style={{ maxWidth: 640 }}>
+            <div style={{ textAlign: 'center', marginBottom: 16 }}>
+              <span className="round-pill">对局结束 · 第 {humanInternal.placement} 名</span>
+              <h2 style={{ margin: '10px 0 4px', color: humanInternal.placement === 1 ? '#fde047' : '#f8fafc' }}>
+                {humanInternal.placement === 1 ? '登顶弈境 · 诸王之冠！' : `最终排名：第 ${humanInternal.placement} 名`}
+              </h2>
+              <div style={{ fontSize: 12, color: '#34d399' }}>
+                本局完整确定性回放已自动保存至回放库（Seed #{engine.seed}）
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 18 }}>
+              {[...engine.players]
+                .sort((a, b) => a.placement - b.placement)
+                .map((p) => (
+                  <div
+                    key={p.playerId}
+                    className="panel"
+                    style={{
+                      padding: '8px 12px',
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      borderColor: p.playerId === HUMAN_ID ? 'var(--gold)' : undefined,
+                    }}
+                  >
+                    <span>
+                      <b style={{ color: p.placement === 1 ? '#fde047' : 'var(--cyan)' }}>#{p.placement}</b> {p.name}
+                    </span>
+                    <span style={{ fontSize: 12, color: 'var(--text-dim)' }}>
+                      Lv.{p.level} · {p.totalWins}胜 {p.totalLosses}负 · 拍卖耗资 {p.totalAuctionSpent}g
+                    </span>
+                  </div>
+                ))}
+            </div>
+
+            <div style={{ display: 'flex', justifyContent: 'center', gap: 10 }}>
+              <button className="btn btn-gold" onClick={handleRestartMatch}>
+                再来一局
+              </button>
+              {savedReplay && (
+                <button className="btn btn-cyan" onClick={() => onOpenReplay(savedReplay)}>
+                  观看本局回放
+                </button>
+              )}
+              <button className="btn" onClick={onExitMenu}>
+                返回主菜单
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

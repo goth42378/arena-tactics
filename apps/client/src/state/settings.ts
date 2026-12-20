@@ -1,0 +1,94 @@
+import type { MatchReplayFile } from '@arena/replay';
+
+export interface ClientSettings {
+  prepTimerMode: 'normal' | 'fast' | 'infinite';
+  autoReady: boolean;
+  combatSpeed: 1 | 2 | 4;
+  simplifiedVfx: boolean;
+  hotkeys: {
+    refresh: string;
+    buyXp: string;
+    sell: string;
+    returnHome: string;
+    pause: string;
+  };
+}
+
+export const DEFAULT_SETTINGS: ClientSettings = {
+  prepTimerMode: 'normal',
+  autoReady: false,
+  combatSpeed: 1,
+  simplifiedVfx: false,
+  hotkeys: {
+    refresh: 'KeyD',
+    buyXp: 'KeyF',
+    sell: 'KeyE',
+    returnHome: 'Space',
+    pause: 'KeyP',
+  },
+};
+
+const SETTINGS_KEY = 'arena_tactics_settings_v1';
+const REPLAYS_KEY = 'arena_tactics_replays_v1';
+
+export function loadSettings(): ClientSettings {
+  try {
+    const raw = localStorage.getItem(SETTINGS_KEY);
+    if (!raw) return DEFAULT_SETTINGS;
+    const parsed = JSON.parse(raw);
+    return {
+      ...DEFAULT_SETTINGS,
+      ...parsed,
+      hotkeys: { ...DEFAULT_SETTINGS.hotkeys, ...(parsed.hotkeys ?? {}) },
+    };
+  } catch {
+    return DEFAULT_SETTINGS;
+  }
+}
+
+export function saveSettings(s: ClientSettings): void {
+  try {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(s));
+  } catch {
+    // ignore quota errors
+  }
+}
+
+export function loadSavedReplays(): MatchReplayFile[] {
+  try {
+    const raw = localStorage.getItem(REPLAYS_KEY);
+    if (!raw) return [];
+    const arr = JSON.parse(raw);
+    return Array.isArray(arr) ? arr : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveReplayToLibrary(replay: MatchReplayFile): void {
+  try {
+    const cur = loadSavedReplays().filter((r) => r.matchId !== replay.matchId);
+    cur.unshift(replay);
+    // Keep up to 12 most recent replays in browser storage
+    localStorage.setItem(REPLAYS_KEY, JSON.stringify(cur.slice(0, 12)));
+  } catch {
+    // ignore storage quota overflow
+  }
+}
+
+export function deleteReplayFromLibrary(matchId: string): void {
+  try {
+    const cur = loadSavedReplays().filter((r) => r.matchId !== matchId);
+    localStorage.setItem(REPLAYS_KEY, JSON.stringify(cur));
+  } catch {
+    // ignore
+  }
+}
+
+export const COST_COLORS: Record<number, string> = {
+  1: '#94a3b8',
+  2: '#10b981',
+  3: '#38bdf8',
+  4: '#c084fc',
+  5: '#f59e0b',
+};
