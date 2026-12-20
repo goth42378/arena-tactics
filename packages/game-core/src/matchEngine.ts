@@ -455,6 +455,7 @@ export class MatchEngine {
       return { ok: false, reason: '战斗结算阶段不可修改棋盘' };
     }
 
+    const phaseBefore = this.phase;
     const res = this.executeValidatedAction(p, action);
     if (res.ok) {
       this.recomputePlayerTraits(p);
@@ -462,7 +463,7 @@ export class MatchEngine {
         seq: this.actionSeq++,
         roundIndex: this.roundIndex,
         roundKey: this.roundKey,
-        phase: this.phase,
+        phase: phaseBefore,
         playerId,
         action: deepClone(action),
       });
