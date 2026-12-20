@@ -407,9 +407,12 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = (props) => {
     const vfxLayer = new Container();
 
     const init = async () => {
+      const rect = el.getBoundingClientRect();
+      const initW = Math.max(320, Math.floor(rect.width || size.width));
+      const initH = Math.max(260, Math.floor(rect.height || size.height));
       await app.init({
-        width: size.width,
-        height: size.height,
+        width: initW,
+        height: initH,
         backgroundAlpha: 0,
         antialias: true,
         resolution: Math.min(window.devicePixelRatio || 1, 2),
@@ -420,9 +423,21 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = (props) => {
         return;
       }
       appRef.current = app;
+      app.canvas.style.width = '100%';
+      app.canvas.style.height = '100%';
+      app.canvas.style.display = 'block';
       el.innerHTML = '';
       el.appendChild(app.canvas);
       app.stage.addChild(boardLayer, unitLayer, vfxLayer);
+
+      // Re-sync dimensions immediately in case ResizeObserver fired before app.init completed
+      const postRect = el.getBoundingClientRect();
+      if (postRect.width > 50 && postRect.height > 50) {
+        const w = Math.floor(postRect.width);
+        const h = Math.floor(postRect.height);
+        app.renderer.resize(w, h);
+        setSize({ width: w, height: h });
+      }
 
       app.ticker.add((ticker) => {
         if (destroyed) return;
@@ -846,11 +861,18 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = (props) => {
     return { x: e.clientX - rect.left, y: e.clientY - rect.top };
   };
 
+  const getCurrentLayout = () => {
+    const rect = hostRef.current?.getBoundingClientRect();
+    const w = rect && rect.width > 50 ? rect.width : size.width;
+    const h = rect && rect.height > 50 ? rect.height : size.height;
+    return computeLayout(w, h);
+  };
+
   const handlePointerDown = (e: React.PointerEvent) => {
     if (props.mode === 'combat') return;
     const pt = getRelativePoint(e);
     if (!pt) return;
-    const layout = computeLayout(size.width, size.height);
+    const layout = getCurrentLayout();
     const hex = pixelToNearestHex(layout, pt.x, pt.y);
     if (!hex) {
       props.onSelectUnit?.(null, 0);
@@ -904,7 +926,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = (props) => {
     if (!drag) return;
     const pt = getRelativePoint(e);
     if (!pt) return;
-    const layout = computeLayout(size.width, size.height);
+    const layout = getCurrentLayout();
     const hex = pixelToNearestHex(layout, pt.x, pt.y);
     if (hex && hex.row >= 4) {
       props.onMoveUnit?.(drag.instanceId, hex.row - 4, hex.col);
@@ -916,7 +938,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = (props) => {
     if (props.mode === 'combat') return;
     const pt = getRelativePoint(e);
     if (!pt) return;
-    const layout = computeLayout(size.width, size.height);
+    const layout = getCurrentLayout();
     const hex = pixelToNearestHex(layout, pt.x, pt.y);
     if (!hex || hex.row < 4) return;
     const ownR = hex.row - 4;
@@ -949,7 +971,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = (props) => {
       onDragOver={(e) => {
         e.preventDefault();
         const pt = getRelativePoint(e);
-        if (pt) hoverHexRef.current = pixelToNearestHex(computeLayout(size.width, size.height), pt.x, pt.y);
+        if (pt) hoverHexRef.current = pixelToNearestHex(getCurrentLayout(), pt.x, pt.y);
       }}
       onDrop={handleDrop}
     />

@@ -22,8 +22,8 @@ class ProfiledArenaBot implements ArenaBot {
     return pickAugmentByProfile(obs, this.profile);
   }
 
-  chooseAuctionBid(obs: PlayerObservation, _rng: SeededRng): { lotIndex: number | null; amount: number } {
-    return computeAuctionBidByProfile(obs, this.profile);
+  chooseAuctionBid(obs: PlayerObservation, rng: SeededRng): { lotIndex: number | null; amount: number } {
+    return computeAuctionBidByProfile(obs, this.profile, rng);
   }
 
   planRound(runner: BotActionRunner, _rng: SeededRng): void {
@@ -68,16 +68,16 @@ export const ECON_KEEPER_BOT: ArenaBot = new ProfiledArenaBot(
   },
   {
     interestFloor: 50,
-    levelTargets: { 1: 3, 2: 4, 3: 6, 4: 7, 5: 8, 6: 8, 7: 9 },
-    rollAggression: 0.45,
-    lowCostThreeStarBias: 0.25,
-    highCostBias: 0.55,
-    traitWeight: 1.05,
-    auctionAggression: 0.72,
+    levelTargets: { 1: 3, 2: 4, 3: 6, 4: 8, 5: 8, 6: 9, 7: 9 },
+    rollAggression: 0.65,
+    lowCostThreeStarBias: 0.2,
+    highCostBias: 0.72,
+    traitWeight: 1.15,
+    auctionAggression: 0.88,
     saveForAuction: false,
-    itemSlamUrgency: 0.45,
+    itemSlamUrgency: 0.55,
     useCombatRolloutScouting: false,
-    augmentBias: { economy: 1.5, combat: 0.9, trait_build: 1.0 },
+    augmentBias: { economy: 1.5, combat: 1.0, trait_build: 1.0 },
     merchantTargetCargo: 18,
   }
 );
@@ -121,17 +121,17 @@ export const STAR_CHASER_BOT: ArenaBot = new ProfiledArenaBot(
     accentColor: '#f97316',
   },
   {
-    interestFloor: 40,
+    interestFloor: 32,
     levelTargets: { 1: 3, 2: 4, 3: 5, 4: 6, 5: 7, 6: 8, 7: 8 },
-    rollAggression: 0.98,
+    rollAggression: 1.0,
     lowCostThreeStarBias: 1.0,
-    highCostBias: 0.15,
-    traitWeight: 0.95,
-    auctionAggression: 0.85,
+    highCostBias: 0.25,
+    traitWeight: 1.1,
+    auctionAggression: 0.92,
     saveForAuction: false,
-    itemSlamUrgency: 0.75,
+    itemSlamUrgency: 0.85,
     useCombatRolloutScouting: false,
-    augmentBias: { economy: 0.9, combat: 1.25, trait_build: 1.25 },
+    augmentBias: { economy: 0.9, combat: 1.35, trait_build: 1.3 },
     merchantTargetCargo: 12,
   }
 );
@@ -204,13 +204,13 @@ export const AUCTION_MASTER_BOT: ArenaBot = new ProfiledArenaBot(
   {
     interestFloor: 38,
     levelTargets: { 1: 3, 2: 4, 3: 6, 4: 7, 5: 8, 6: 8, 7: 9 },
-    rollAggression: 0.55,
+    rollAggression: 0.58,
     lowCostThreeStarBias: 0.3,
-    highCostBias: 0.6,
+    highCostBias: 0.62,
     traitWeight: 1.1,
-    auctionAggression: 1.38,
+    auctionAggression: 1.22,
     saveForAuction: true,
-    itemSlamUrgency: 0.6,
+    itemSlamUrgency: 0.65,
     useCombatRolloutScouting: false,
     augmentBias: { economy: 1.35, combat: 0.95, trait_build: 1.1 },
     merchantTargetCargo: 18,

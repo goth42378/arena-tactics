@@ -194,21 +194,25 @@ export const SandboxView: React.FC<SandboxViewProps> = ({ settings, onExitMenu }
             ← 主菜单
           </button>
           <span className="round-pill">战斗沙盒</span>
-          {PRESETS.map((pr) => (
-            <button
-              key={pr.name}
-              className="btn btn-sm"
-              onClick={() => {
-                setIsPlaying(false);
-                setCombatResult(null);
-                setTeam0(pr.team0());
-                setTeam1(pr.team1());
-                setMcSummary(null);
-              }}
-            >
-              {pr.name}
-            </button>
-          ))}
+          <select
+            defaultValue="0"
+            onChange={(e) => {
+              const pr = PRESETS[Number(e.target.value)];
+              if (!pr) return;
+              setIsPlaying(false);
+              setCombatResult(null);
+              setTeam0(pr.team0());
+              setTeam1(pr.team1());
+              setMcSummary(null);
+            }}
+            style={{ background: '#0f172a', color: '#e0f2fe', border: '1px solid var(--border-cyan)', borderRadius: 6, padding: '4px 8px', fontSize: 12 }}
+          >
+            {PRESETS.map((pr, i) => (
+              <option key={pr.name} value={i}>
+                预设: {pr.name}
+              </option>
+            ))}
+          </select>
         </div>
 
         <div className="hud-group">
@@ -287,7 +291,7 @@ export const SandboxView: React.FC<SandboxViewProps> = ({ settings, onExitMenu }
 
         {/* Center: Sandbox Arena */}
         <main className="arena-stage">
-          <div className="scout-banner" style={{ fontSize: 11 }}>
+          <div className="arena-stage-header">
             <span>上半区放置敌方 ({team1.length}人) · 下半区放置我方 ({team0.length}人) · 点已放棋子可配装备/改星级</span>
           </div>
           <ArenaCanvas

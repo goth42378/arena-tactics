@@ -121,10 +121,10 @@ export function scoreShopCandidate(
   let score = def.cost * 3.5;
 
   // Massive priority for completing a 2★ or 3★ upgrade!
-  if (copies1 === 2 && copies2 === 2) score += 95; // Instant 3★!!
-  else if (copies1 === 2) score += 48 + def.cost * 5; // Instant 2★!
-  else if (copies1 === 1) score += 16 + (def.cost <= 2 ? profile.lowCostThreeStarBias * 14 : 4);
-  else if (copies2 >= 1 && def.cost <= 2) score += 12 + profile.lowCostThreeStarBias * 24;
+  if (copies1 === 2 && copies2 === 2) score += 110; // Instant 3★!!
+  else if (copies1 === 2) score += 52 + def.cost * 5; // Instant 2★!
+  else if (copies1 === 1) score += 16 + (def.cost <= 2 ? profile.lowCostThreeStarBias * 22 : 5);
+  else if (copies2 >= 1 && def.cost <= 2) score += 14 + profile.lowCostThreeStarBias * 34;
   else if (copies2 >= 1 && def.cost >= 3) score += 10 + profile.highCostBias * 14;
 
   // Trait synergy with current board
@@ -148,6 +148,10 @@ export function scoreShopCandidate(
   if (obs.stage <= 2 && def.cost <= 2) score += 8;
   if (obs.stage >= 4 && def.cost >= 4) score += 14 + profile.highCostBias * 18;
   if (obs.stage >= 4 && def.cost === 1 && copies1 === 0 && copies2 === 0) score -= 14;
+  // Rerollers stay laser-focused on 1-2 cost pairs during Stage 2-4 instead of cluttering bench with 1-copy 3-4 costs
+  if (profile.lowCostThreeStarBias >= 0.75 && obs.stage <= 4 && def.cost >= 3 && copies1 === 0 && copies2 === 0) {
+    score -= 10;
+  }
 
   // Permanent growth units love being picked early (especially by Star Chaser)
   if (def.permanentGrowth && obs.stage <= 3) {
@@ -535,7 +539,8 @@ export function pickAugmentByProfile(obs: PlayerObservation, profile: BotStylePr
 
 export function computeAuctionBidByProfile(
   obs: PlayerObservation,
-  profile: BotStyleProfile
+  profile: BotStyleProfile,
+  rng?: { next: () => number }
 ): { lotIndex: number | null; amount: number } {
   const lots = obs.auctionLots;
   if (!lots || lots.length === 0 || obs.self.gold <= 0) return { lotIndex: null, amount: 0 };
@@ -547,22 +552,26 @@ export function computeAuctionBidByProfile(
     if (obs.self.gold < lot.reservePrice) continue;
     let value = lot.reservePrice;
     if (lot.kind === 'component') {
-      value = 4 + (obs.self.itemsInventory.some((id) => isComponent(id)) ? 3 : 1);
+      value = 5.2 + (obs.self.itemsInventory.some((id) => isComponent(id)) ? 3.5 : 1.8) + profile.lowCostThreeStarBias * 2.5;
     } else if (lot.kind === 'crafted_item') {
-      value = 9 + obs.stage * 1.4;
+      value = 8.8 + obs.stage * 1.15;
     } else if (lot.kind === 'emblem') {
       const it = ITEM_BY_ID[lot.refId];
       const matchCnt = it?.grantsTrait ? (obs.self.activeTraits[it.grantsTrait] ?? 0) : 0;
-      value = matchCnt >= 2 ? 14 + matchCnt * 2.5 : 6;
+      value = (matchCnt >= 2 ? 12 + matchCnt * 2.2 : 7.5) * Math.max(0.9, profile.traitWeight);
     } else if (lot.kind === 'champion') {
       const champ = CHAMPION_BY_ID[lot.refId];
       const ownedCnt = [...obs.self.board, ...obs.self.bench].filter((u) => u.championId === lot.refId).length;
-      value = (champ?.cost ?? 3) * 1.8 + (ownedCnt >= 2 ? 9 : ownedCnt === 1 ? 4 : 0);
+      value = (champ?.cost ?? 3) * 2.1 + (ownedCnt >= 2 ? 11 : ownedCnt === 1 ? 5.5 : 2.2) + profile.highCostBias * 3.5;
     } else if (lot.kind === 'xp') {
-      value = lot.amount * 0.9 + profile.highCostBias * 4;
+      value = lot.amount * 1.0 + profile.highCostBias * 4.5;
     } else {
-      value = 4;
+      value = 5.5;
     }
+
+    // Seat-symmetric randomized diversification across the 3 lots (zero seatIndex bias!)
+    const spreadJitter = rng ? rng.next() * 3.2 : 0;
+    value += spreadJitter;
 
     if (value > bestValue) {
       bestValue = value;
@@ -580,19 +589,19 @@ export function computeAuctionBidByProfile(
     // Public opponent gold inspection (strictly public info!)
     const rivalGolds = obs.opponents.filter((o) => o.alive).map((o) => o.gold);
     const maxRivalGold = rivalGolds.length > 0 ? Math.max(...rivalGolds) : 10;
-    const competitiveTarget = Math.min(rawBid + 3, Math.max(chosenLot.reservePrice + 1, Math.floor(maxRivalGold * 0.35)));
+    const competitiveTarget = Math.min(rawBid + 2, Math.max(chosenLot.reservePrice + 1, Math.floor(maxRivalGold * 0.28)));
     rawBid = Math.max(rawBid, competitiveTarget);
-  } else if (profile.interestFloor >= 50 && obs.self.hp > 45) {
-    // Econ Keeper tries not to break below interest bracket unnecessarily
-    const maxSpendKeepFloor = Math.max(0, obs.self.gold - Math.min(obs.self.gold, Math.floor(obs.self.gold / 10) * 10) + 4);
-    rawBid = Math.min(rawBid, Math.max(chosenLot.reservePrice, maxSpendKeepFloor));
+  } else if (profile.interestFloor >= 50 && obs.self.hp > 50) {
+    // Econ Keeper still bids competitively on high-value deals while guarding core interest bank
+    const surplus = Math.max(0, obs.self.gold - 40);
+    rawBid = Math.min(rawBid, Math.max(chosenLot.reservePrice + 1, surplus));
   }
 
   if (obs.self.augments.includes('aug_auction_patron')) {
     rawBid += 2; // Rebate makes bidding 2g cheaper!
   }
 
-  const finalBid = Math.min(obs.self.gold, rawBid);
+  const finalBid = Math.min(obs.self.gold, Math.max(chosenLot.reservePrice, rawBid));
   if (finalBid < chosenLot.reservePrice) return { lotIndex: null, amount: 0 };
   return { lotIndex: bestLotIndex, amount: finalBid };
 }
@@ -602,15 +611,16 @@ export function computeAuctionBidByProfile(
  */
 export function runProfiledBotPlanning(runner: BotActionRunner, profile: BotStyleProfile): void {
   let obs = runner.getObservation();
-  const hpEmergency = obs.self.hp <= 28;
+  const hpEmergency = obs.self.hp <= 38 || (obs.stage >= 5 && obs.self.hp <= 52);
   const upcomingAuction = obs.stage >= 2 && obs.stage <= 6 && obs.roundInStage === 3;
 
-  // Dynamic gold floor: drop floor in HP emergency, raise slightly before auction for Auction Master
+  // Dynamic gold floor: drop floor in HP emergency, soften in Stage 5+ so Econ Keeper spends its banked fortune!
+  const lateSoftCap = obs.stage >= 5 ? Math.min(profile.interestFloor, 20) : obs.stage === 4 && obs.self.hp <= 60 ? Math.min(profile.interestFloor, 30) : profile.interestFloor;
   const effectiveFloor = hpEmergency
     ? 0
     : upcomingAuction && profile.saveForAuction
-      ? Math.max(profile.interestFloor, 24)
-      : Math.min(profile.interestFloor, obs.self.maxInterest * 10);
+      ? Math.max(lateSoftCap, 22)
+      : Math.min(lateSoftCap, obs.self.maxInterest * 10);
 
   // 1. Buy high-value upgrades & natural shop cards
   const buyFromCurrentShop = (minScore: number) => {

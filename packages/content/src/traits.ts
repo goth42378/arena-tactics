@@ -21,9 +21,9 @@ export const FACTION_TRAITS: TraitDefinition[] = [
     color: '#38bdf8',
     description: '星环棋子施法为其他星环友军回蓝并积累能量，达到次数后向敌方最密集区召唤星落(星落不二次触发被动)。',
     breakpoints: [
-      { count: 2, summary: '施法为其他星环回3蓝', params: { manaShare: 3, starfallCasts: 0, starfallDmg: 0 } },
-      { count: 4, summary: '回5蓝；每累计5次有效施法触发星落(220魔伤)', params: { manaShare: 5, starfallCasts: 5, starfallDmg: 220 } },
-      { count: 6, summary: '回7蓝；每累计4次有效施法触发强化星落(380魔伤+1秒晕)', params: { manaShare: 7, starfallCasts: 4, starfallDmg: 380, stunSec: 1.0 } },
+      { count: 2, summary: '施法为其他星环回4蓝', params: { manaShare: 4, starfallCasts: 0, starfallDmg: 0 } },
+      { count: 4, summary: '回6蓝；每累计5次有效施法触发星落(260魔伤)', params: { manaShare: 6, starfallCasts: 5, starfallDmg: 260 } },
+      { count: 6, summary: '回8蓝；每累计4次有效施法触发强化星落(440魔伤+1秒晕)', params: { manaShare: 8, starfallCasts: 4, starfallDmg: 440, stunSec: 1.0 } },
     ],
   },
   {
@@ -45,9 +45,9 @@ export const FACTION_TRAITS: TraitDefinition[] = [
     color: '#a855f7',
     description: '标记敌方生命比例最低(相同时取有效生命最低)单位为猎物，夜幕单位对其造成额外伤害。',
     breakpoints: [
-      { count: 2, summary: '对猎物伤害+20%', params: { preyDmgAmp: 0.20, killHealPct: 0, killAsBonus: 0, killDodge: 0, remark: 0 } },
-      { count: 3, summary: '对猎物+25%；猎物阵亡时参与者回15%生命', params: { preyDmgAmp: 0.25, killHealPct: 0.15, killAsBonus: 0, killDodge: 0, remark: 1 } },
-      { count: 5, summary: '对猎物+35%；击杀回20%血并获4秒+35%攻速与30%闪避且重标猎物', params: { preyDmgAmp: 0.35, killHealPct: 0.20, killAsBonus: 0.35, killDodge: 0.30, remark: 1 } },
+      { count: 2, summary: '对猎物伤害+24%', params: { preyDmgAmp: 0.24, killHealPct: 0, killAsBonus: 0, killDodge: 0, remark: 0 } },
+      { count: 3, summary: '对猎物+30%；猎物阵亡时参与者回18%生命', params: { preyDmgAmp: 0.30, killHealPct: 0.18, killAsBonus: 0, killDodge: 0, remark: 1 } },
+      { count: 5, summary: '对猎物+40%；击杀回22%血并获4秒+38%攻速与30%闪避且重标猎物', params: { preyDmgAmp: 0.40, killHealPct: 0.22, killAsBonus: 0.38, killDodge: 0.30, remark: 1 } },
     ],
   },
   {
@@ -177,9 +177,9 @@ export const CLASS_TRAITS: TraitDefinition[] = [
     color: '#22c55e',
     description: '增强治疗与护盾效果，高档为全队提供周期性恢复。',
     breakpoints: [
-      { count: 2, summary: '治疗与护盾效果+20%', params: { healShieldAmp: 0.20, teamHealIntervalSec: 0, teamHealPct: 0 } },
-      { count: 4, summary: '治疗与护盾+40%，每5秒全队恢复6%最大生命', params: { healShieldAmp: 0.40, teamHealIntervalSec: 5, teamHealPct: 0.06 } },
-      { count: 6, summary: '治疗与护盾+65%，每4秒全队恢复10%最大生命', params: { healShieldAmp: 0.65, teamHealIntervalSec: 4, teamHealPct: 0.10 } },
+      { count: 2, summary: '治疗与护盾效果+16%', params: { healShieldAmp: 0.16, teamHealIntervalSec: 0, teamHealPct: 0 } },
+      { count: 4, summary: '治疗与护盾+32%，每5秒全队恢复4.5%最大生命', params: { healShieldAmp: 0.32, teamHealIntervalSec: 5, teamHealPct: 0.045 } },
+      { count: 6, summary: '治疗与护盾+55%，每4秒全队恢复8%最大生命', params: { healShieldAmp: 0.55, teamHealIntervalSec: 4, teamHealPct: 0.08 } },
     ],
   },
   {

@@ -150,9 +150,9 @@ export class MatchEngine {
     this.players = config.players.map((cfg, seatIndex) => this.createInitialPlayer(cfg, seatIndex));
     this.playerById = new Map(this.players.map((p) => [p.playerId, p]));
 
-    // Initialize 1-1: each player receives 1 random 1-cost starter champion from the shared pool + 1 base component + 5-slot shop
+    // Initialize 1-1 in randomized seat order for strict 8-seat symmetry
     const oneCosts = CHAMPIONS.filter((c) => c.cost === 1);
-    for (const p of this.players) {
+    for (const p of this.rng.shuffle(this.players)) {
       const avail = oneCosts.filter((c) => this.pool.remaining(c.id) > 0);
       if (avail.length > 0) {
         const starter = this.rng.pick(avail);
@@ -1160,8 +1160,8 @@ export class MatchEngine {
 
     const nextType = this.getRoundType();
 
-    // Refresh unlocked shops for alive players (except entering auction phase, where shops stay untouched!)
-    for (const p of this.getAlivePlayers()) {
+    // Refresh unlocked shops in randomized order for strict seat fairness
+    for (const p of this.rng.shuffle(this.getAlivePlayers())) {
       p.ready = false;
       if (nextType !== 'auction') {
         if (!p.shopLocked) {

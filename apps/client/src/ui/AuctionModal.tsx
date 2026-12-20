@@ -126,9 +126,9 @@ export const AuctionModal: React.FC<AuctionModalProps> = ({
               每位玩家秘密选择 1 件拍品并出价（或不参与）。出价最高者胜出，实付 = min(自身出价, max(底价, 次高出价+1))；平价随机裁定且支付自身出价。本阶段已冻结其他金币消费。
             </div>
           </div>
-          <div style={{ textAlign: 'right' }}>
+          <div style={{ textAlign: 'right', flexShrink: 0, whiteSpace: 'nowrap' }}>
             <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>你的可用金币</div>
-            <div style={{ fontSize: 28, fontWeight: 900, color: 'var(--gold-bright)' }}>{playerGold} g</div>
+            <div style={{ fontSize: 28, fontWeight: 900, color: 'var(--gold-bright)', whiteSpace: 'nowrap' }}>{playerGold} g</div>
           </div>
         </div>
 

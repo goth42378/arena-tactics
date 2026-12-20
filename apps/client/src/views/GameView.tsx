@@ -569,7 +569,7 @@ export const GameView: React.FC<GameViewProps> = ({
         {/* Center: PixiJS 8 8x7 Hex Arena */}
         <main className="arena-stage">
           {!isViewingSelf && !activeCombat && (
-            <div className="scout-banner">
+            <div className="arena-stage-header">
               <span>正在侦察对手：{viewingPlayer.name}</span>
               <button className="btn btn-sm btn-cyan" onClick={() => setViewingPlayerId(HUMAN_ID)}>
                 返回己方棋盘 (Space)
@@ -578,7 +578,7 @@ export const GameView: React.FC<GameViewProps> = ({
           )}
 
           {selectedItemIndex !== null && isViewingSelf && !activeCombat && (
-            <div className="scout-banner" style={{ borderColor: '#fde047', color: '#fef08a' }}>
+            <div className="arena-stage-header" style={{ color: '#fef08a', borderBottomColor: 'rgba(253,224,71,0.4)' }}>
               <span>
                 已选中装备【{ITEM_BY_ID[humanInternal.itemsInventory[selectedItemIndex]]?.name}】— 点击棋盘或备战席友军即可穿戴/合成
               </span>

@@ -1,6 +1,16 @@
-# DEVELOPMENT_LOG.md — 开发日志
+# DEVELOPMENT_LOG.md — 《弈境：诸王纷争》研发日志
 
-## 2026-12-21 · Milestone 0（项目初始化、架构确立与核心文档）
-- 新建独立工作区 `C:\Users\bai59\Documents\arena-tactics`，初始化 Git 仓库（`main` 分支，绑定远端 `https://github.com/goth42378/arena-tactics.git`），严格与原 `chan` 仓库物理隔离。
-- 复用独立便携版官方 Node.js `v22.14.0`（放置于 `.gitignore` 忽略目录 `tools/node/`）实现零系统污染、Windows 开箱即用。
-- 确立 TypeScript + Vite + React 19 + PixiJS 8 + Vitest + Node.js 单仓库多包架构，建立版本化规则配置 [configs/season1_rules.json](configs/season1_rules.json) 与 9 份核心项目文档。
+## 2026-12-21 — V0.1 完整开发与十项验证闭环
+
+- **Milestone 0 (`20d768a`)**：建立独立 Monorepo `C:\Users\bai59\Documents\arena-tactics`，内置便携 Node.js v22.14.0（免全局环境变量安装），编写 `@arena/shared` 与 `@arena/content` 全量原创第一赛季数据（8 阵营、8 职业、40 英雄、8 散件 / 36 成装 / 10 纹章 / 2 消耗品、36 强化符文、3 铸械造物）。
+- **Milestone 1 (`c1d8044`)**：完成确定性战斗引擎 `@arena/combat-engine`（固定时间步 `dt = 0.05s`）。实现 56 格数组预计算 Hex BFS 与单次全场可达图优化，使 48 场 7v7 肉搏仿真耗时由 `4873ms` 降至 `408ms`（提速 12×），并通过全部 40 英雄、36 成装、16 羁绊与近战寻敌 A/B/C/D 对比测试。
+- **Milestone 2 & 3 (`d09f941`)**：完成 `@arena/economy-engine` 与 `@arena/game-core`。落地共享卡池守恒校验、精确 8 步经济账本、自动升星与装备防丢失溢出、单局永久成长（`03 赤羽` 与 `14 苔卫` 升星取 MAX、排除召唤物与幽冥复活重复击杀）、Stage X-4 密封二价公共拍卖与拍卖期冻结、金帆商会 6 档货物兑换、只读 `PlayerObservation` 防火墙。
+- **Milestone 4 (`c9a2a97`)**：完成 `@arena/ai-sdk` 与 `@arena/bots`，实现 7 名风格迥异且严格不作弊的独立 AI（守财者、征服者、追星者、远征者、收藏家、竞拍大师、战术家）及均衡基准/随机测试者，并编写 `docs/AI_SDK_GUIDE.md`。
+- **Milestone 5 & 6 (`421aa50` / `e5dd277`)**：
+  - 完成 `@arena/replay`、`apps/simulator` 与 `apps/tournament`（多进程并发联赛）。期间 Test 9 回放哈希校验精准捕获了 `CHOOSE_AUGMENT` 切换阶段后再写日志的隐患，修复为记录 `phaseBefore` 后实现 100% 逐回合哈希一致。
+  - 完成 React 19 + PixiJS 8 暗金奥术奇幻客户端（主菜单、单机 1v7、AI 竞技场、战斗沙盒、比赛回放、第一赛季全图鉴、设置弹窗），自定义 2D 矢量与程序化英雄造型（零 Emoji、零纯色圆圈）。
+- **Milestone 7 & 8（平衡调参、席位公平性修复、实机浏览器试玩与 Windows 一键启动）**：
+  - 240 局初版联赛发现拍卖流拍率偏高（45.22%）且 `AI-01 守财者` 临死留钱过多（均余 40.9g）；经第一轮调参后 1,000 局联赛流拍率降至 `26.37%`、单人最高垄断占比降至 `33.02%`、`守财者` 跃升至第 4（均名 `4.45`、前四率 `52.2%`），全 16 羁绊均名健康收敛于 `3.61 ~ 4.81`。
+  - 200 局 8 席对称测试精准捕获了拍卖分散项 `stage * 5 % 5 === 0` 导致的 3 号席位隐性优势及固定席位行动顺序偏置；修复为确定性随机流与每回合洗牌后，200 局复测最大偏离降至 `0.32`（通过）。
+  - 实机浏览器（1440×900）全流程试玩通过全部 4 大模式 + 图鉴且 0 控制台报错；针对试玩捕获的 4 项排版细节（PixiJS 初态尺寸未自适应、沙盒/回放浮条遮挡、顶部栏折行、拍卖金币换行）立即完成修复并二次复核全部 PASS。
+  - 新增 `tools/serve-client.mjs` 与 4 个 Windows 双击一键启动 `.bat` 脚本。

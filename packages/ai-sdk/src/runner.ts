@@ -169,7 +169,9 @@ export function runAiTurnsForCurrentPhase(
   rng: SeededRng,
   statsByPlayerId?: Map<string, BotDecisionStats>
 ): void {
-  for (const p of engine.getAlivePlayers()) {
+  // Shuffle turn execution order each round to guarantee strict seat-order fairness on shared pool!
+  const order = rng.shuffle(engine.getAlivePlayers());
+  for (const p of order) {
     if (p.isHuman) continue;
     const bot = botsByPlayerId.get(p.playerId);
     if (!bot) continue;

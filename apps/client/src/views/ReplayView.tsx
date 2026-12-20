@@ -172,8 +172,8 @@ export const ReplayView: React.FC<ReplayViewProps> = ({ settings, initialReplay,
             </div>
           ) : (
             <>
-              <div className="scout-banner">
-                <span>
+              <div className="arena-stage-header">
+                <span style={{ color: '#fde047', fontWeight: 700 }}>
                   回合 {currentFrame.roundKey} ({currentFrame.roundType.toUpperCase()})
                 </span>
                 <button className="btn btn-sm" disabled={frameIdx <= 0} onClick={() => setFrameIdx((i) => Math.max(0, i - 1))}>
@@ -196,41 +196,43 @@ export const ReplayView: React.FC<ReplayViewProps> = ({ settings, initialReplay,
                 ))}
               </div>
 
-              {currentFrame.auctionResult ? (
-                <div style={{ margin: 'auto', maxWidth: 680, padding: 20 }} className="panel">
-                  <h3 style={{ marginTop: 0, color: 'var(--gold-bright)' }}>
-                    阶段 {currentFrame.roundKey} 公共拍卖结果回放
-                  </h3>
-                  {currentFrame.auctionResult.lots.map((l) => (
-                    <div key={l.lotIndex} style={{ marginBottom: 10, fontSize: 13 }}>
-                      <b>拍品 #{l.lotIndex + 1} {l.lot.name}</b>（底价 {l.lot.reservePrice}g）：
-                      {l.unsold ? (
-                        <span style={{ color: 'var(--text-muted)' }}>流拍</span>
-                      ) : (
-                        <span style={{ color: '#34d399' }}>
-                          {l.winnerName} 暗标 {l.winningBid}g 胜出，次价实付 {l.paidPrice}g
-                        </span>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <ArenaCanvas
-                  mode={currentPairing ? 'combat' : 'planning'}
-                  friendlyUnits={currentFrame.snapshotBeforeResolve.players.find((p) => p.playerId === effectivePov)?.board ?? []}
-                  combatResult={currentPairing?.result ?? null}
-                  combatSpeed={speed}
-                  combatPaused={paused}
-                  simplifiedVfx={settings.simplifiedVfx}
-                  allowDrag={false}
-                />
-              )}
+              <div style={{ position: 'relative', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+                {currentFrame.auctionResult ? (
+                  <div style={{ margin: 'auto', maxWidth: 680, padding: 20 }} className="panel">
+                    <h3 style={{ marginTop: 0, color: 'var(--gold-bright)' }}>
+                      阶段 {currentFrame.roundKey} 公共拍卖结果回放
+                    </h3>
+                    {currentFrame.auctionResult.lots.map((l) => (
+                      <div key={l.lotIndex} style={{ marginBottom: 10, fontSize: 13 }}>
+                        <b>拍品 #{l.lotIndex + 1} {l.lot.name}</b>（底价 {l.lot.reservePrice}g）：
+                        {l.unsold ? (
+                          <span style={{ color: 'var(--text-muted)' }}>流拍</span>
+                        ) : (
+                          <span style={{ color: '#34d399' }}>
+                            {l.winnerName} 暗标 {l.winningBid}g 胜出，次价实付 {l.paidPrice}g
+                          </span>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <ArenaCanvas
+                    mode={currentPairing ? 'combat' : 'planning'}
+                    friendlyUnits={currentFrame.snapshotBeforeResolve.players.find((p) => p.playerId === effectivePov)?.board ?? []}
+                    combatResult={currentPairing?.result ?? null}
+                    combatSpeed={speed}
+                    combatPaused={paused}
+                    simplifiedVfx={settings.simplifiedVfx}
+                    allowDrag={false}
+                  />
+                )}
 
-              <CombatStatsDrawer
-                combatResult={currentPairing?.result ?? null}
-                team0Label={currentPairing ? (activeReplay?.players.find((p) => p.playerId === currentPairing.team0PlayerId)?.name ?? '方A') : '方A'}
-                team1Label={currentPairing?.team1Name ?? '方B'}
-              />
+                <CombatStatsDrawer
+                  combatResult={currentPairing?.result ?? null}
+                  team0Label={currentPairing ? (activeReplay?.players.find((p) => p.playerId === currentPairing.team0PlayerId)?.name ?? '方A') : '方A'}
+                  team1Label={currentPairing?.team1Name ?? '方B'}
+                />
+              </div>
 
               {/* Round timeline bar */}
               {verification && (
