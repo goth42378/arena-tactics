@@ -521,8 +521,8 @@ export function simulateCombat(
     const killerTeam = killer ? killer.team : (victim.team === 0 ? 1 : 0);
     const victimTeam = victim.team;
 
-    // Takedown tracking (non-summon victims only! Critical for Chiyu permanent growth & kill items)
-    if (!victim.isSummon) {
+    // Takedown tracking (non-summon victims, and never double-counted after Nether revival!)
+    if (!victim.isSummon && !victim.hasRevived) {
       if (killer) killer.kills++;
       for (const u of units) {
         if (u.team === killerTeam && (u.uid === killer?.uid || u.damagedEnemies.has(victim.uid))) {
