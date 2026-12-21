@@ -27,3 +27,23 @@ for(const script of ['process.exit(0)',"process.stdin.once('data',()=>console.lo
   finally {peer.close()}
 }
 console.log('PASS: 1/2/8 seats, disconnect, invalid JSON and oversized reply')
+
+import {viewV1,checkBot} from './contract.mjs'
+import sample from './entry.mjs'
+checkBot(sample)
+assert.throws(()=>checkBot({...sample,planRound:null}),/planRound/)
+assert.throws(()=>checkBot({...sample,chooseAuctionBid:async()=>null}),/chooseAuctionBid/)
+const common={board:[{championId:'x',items:[],internalOnly:'SECRET'}],augments:[],activeTraits:{},constructChoice:{}}
+const obs={
+  seed:'SECRET',truePool:'SECRET',currentBids:'SECRET',
+  self:{...common,bench:[],itemsInventory:[],shop:[{championId:'x',nextShop:'SECRET'}]},
+  opponents:[{...common,shop:'SECRET',xp:'SECRET',itemsInventory:'SECRET',bench:'SECRET',
+    recentResults:[],benchPreview:[{championId:'x',star:2,items:'SECRET'}]}],
+  auctionLots:[{lotIndex:0,bids:'SECRET'}],visiblePoolCounts:{x:2}
+}
+const v=viewV1(obs)
+assert.ok(!JSON.stringify(v).includes('SECRET'))
+assert.deepEqual(v.opponents[0].benchPreview,[{championId:'x',star:2}])
+assert.equal(v.self.shop[0].championId,'x')
+assert.equal(v.visiblePoolCounts.x,2)
+console.log('PASS: entry validation and observation field boundaries')
