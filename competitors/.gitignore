@@ -1,0 +1,7 @@
+# Keep this folder protocol-only. Private work belongs outside the entire checkout.
+*
+!.gitignore
+!README.md
+!judge.mjs
+!worker.mjs
+!test.mjs
