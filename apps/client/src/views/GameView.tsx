@@ -25,6 +25,7 @@ import { AuctionModal } from '../ui/AuctionModal';
 import { AugmentModal } from '../ui/AugmentModal';
 import { ChampionArt } from '../ui/ChampionArt';
 import { CombatStatsDrawer } from '../ui/CombatStatsDrawer';
+import { FloatingTooltip, HoverPayload, computeDisplayUnitStats } from '../ui/FloatingTooltip';
 
 interface GameViewProps {
   settings: ClientSettings;
@@ -104,7 +105,9 @@ export const GameView: React.FC<GameViewProps> = ({
   const refresh = useCallback(() => setTick((v) => v + 1), []);
 
   const [viewingPlayerId, setViewingPlayerId] = useState<string>(HUMAN_ID);
-  const [selectedUnitId, setSelectedUnitId] = useState<string | null>(null);
+  const [selectedUnitId, setSelectedUnitId] = useState<string | null>(null); // click-move target only (never opens inspector!)
+  const [inspectedUnit, setInspectedUnit] = useState<{ unitId: string; snapshot?: UnitInstance; isOwn: boolean } | null>(null); // opened ONLY via Right-Click!
+  const [hoverPayload, setHoverPayload] = useState<HoverPayload | null>(null);
   const [selectedItemIndex, setSelectedItemIndex] = useState<number | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
@@ -199,6 +202,8 @@ export const GameView: React.FC<GameViewProps> = ({
 
     setSelectedUnitId(null);
     setSelectedItemIndex(null);
+    setInspectedUnit(null);
+    setHoverPayload(null);
     setViewingPlayerId(HUMAN_ID);
 
     if (pairing) {
@@ -284,54 +289,6 @@ export const GameView: React.FC<GameViewProps> = ({
     [refresh]
   );
 
-  // Keyboard hotkeys (D / F / E / Space / P / 1..5)
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
-      if (e.code === settings.hotkeys.pause) {
-        setCombatPaused((p) => !p);
-        return;
-      }
-      if (e.code === settings.hotkeys.returnHome) {
-        e.preventDefault();
-        setViewingPlayerId(HUMAN_ID);
-        return;
-      }
-      if (activeCombat || engine.phase !== 'planning' || !humanInternal.alive) return;
-
-      if (e.code === settings.hotkeys.refresh) {
-        dispatchAction({ type: 'REFRESH_SHOP' });
-      } else if (e.code === settings.hotkeys.buyXp) {
-        dispatchAction({ type: 'BUY_XP' });
-      } else if (e.code === settings.hotkeys.sell && selectedUnitId) {
-        if (dispatchAction({ type: 'SELL_UNIT', instanceId: selectedUnitId }, '已出售棋子')) {
-          setSelectedUnitId(null);
-        }
-      } else if (e.key >= '1' && e.key <= '5') {
-        dispatchAction({ type: 'BUY_SHOP', slotIndex: Number(e.key) - 1 });
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeCombat, dispatchAction, engine.phase, humanInternal.alive, selectedUnitId, settings.hotkeys]);
-
-  // Selected unit lookup
-  const selectedUnit: UnitInstance | null = useMemo(() => {
-    if (!selectedUnitId) return null;
-    return [...viewingPlayer.board, ...viewingPlayer.bench].find((u) => u.instanceId === selectedUnitId) ?? null;
-  }, [selectedUnitId, viewingPlayer]);
-
-  // Live item combine preview helper
-  const getCombinePreview = (itemIndex: number | null, unit: UnitInstance): string | null => {
-    if (itemIndex === null) return null;
-    const itemId = humanInternal.itemsInventory[itemIndex];
-    if (!itemId || !isComponent(itemId)) return null;
-    const existingComp = unit.items.find((id) => isComponent(id));
-    if (!existingComp) return null;
-    const crafted = combineComponents(existingComp, itemId);
-    return crafted ? `合成 → ${crafted.name}` : null;
-  };
-
   const handleQuickDeployUnit = useCallback(
     (unit: UnitInstance) => {
       const def = CHAMPION_BY_ID[unit.championId];
@@ -351,6 +308,101 @@ export const GameView: React.FC<GameViewProps> = ({
     },
     [dispatchAction, humanInternal.board, showToast]
   );
+
+  // Keyboard hotkeys (TFT / Golden Spatula PC style: W=hover deploy/recall, E=hover sell, D=roll, F=XP, 1-5=buy, Space=home, Esc=close, P=pause)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      if (e.code === 'Escape') {
+        setInspectedUnit(null);
+        setSelectedUnitId(null);
+        setSelectedItemIndex(null);
+        return;
+      }
+      if (e.code === settings.hotkeys.pause) {
+        setCombatPaused((p) => !p);
+        return;
+      }
+      if (e.code === settings.hotkeys.returnHome) {
+        e.preventDefault();
+        setViewingPlayerId(HUMAN_ID);
+        return;
+      }
+      if (activeCombat || engine.phase !== 'planning' || !humanInternal.alive) return;
+
+      // Determine active target unit for W/E: hovered own unit first (TFT feel!), else right-clicked inspected unit or selected unit
+      const hoveredOwnUnit = hoverPayload?.kind === 'unit' && hoverPayload.isOwn ? hoverPayload.unit : null;
+      const targetUnit =
+        hoveredOwnUnit ??
+        (inspectedUnit?.isOwn
+          ? [...humanInternal.board, ...humanInternal.bench].find((u) => u.instanceId === inspectedUnit.unitId) ?? null
+          : null) ??
+        (selectedUnitId
+          ? [...humanInternal.board, ...humanInternal.bench].find((u) => u.instanceId === selectedUnitId) ?? null
+          : null);
+
+      if (e.code === settings.hotkeys.refresh) {
+        dispatchAction({ type: 'REFRESH_SHOP' });
+      } else if (e.code === settings.hotkeys.buyXp) {
+        dispatchAction({ type: 'BUY_XP' });
+      } else if (e.code === 'KeyW' && targetUnit) {
+        if (targetUnit.location === 'bench') {
+          handleQuickDeployUnit(targetUnit);
+        } else {
+          dispatchAction({ type: 'MOVE_TO_BENCH', instanceId: targetUnit.instanceId });
+        }
+        setHoverPayload(null);
+      } else if (e.code === settings.hotkeys.sell && targetUnit) {
+        if (dispatchAction({ type: 'SELL_UNIT', instanceId: targetUnit.instanceId }, '已出售棋子')) {
+          if (selectedUnitId === targetUnit.instanceId) setSelectedUnitId(null);
+          if (inspectedUnit?.unitId === targetUnit.instanceId) setInspectedUnit(null);
+          setHoverPayload(null);
+        }
+      } else if (e.key >= '1' && e.key <= '5') {
+        dispatchAction({ type: 'BUY_SHOP', slotIndex: Number(e.key) - 1 });
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [
+    activeCombat,
+    dispatchAction,
+    engine.phase,
+    handleQuickDeployUnit,
+    hoverPayload,
+    humanInternal.alive,
+    humanInternal.bench,
+    humanInternal.board,
+    inspectedUnit,
+    selectedUnitId,
+    settings.hotkeys,
+  ]);
+
+  // Right-click pinned unit detail lookup
+  const inspectedUnitLive: { unit: UnitInstance; isOwn: boolean } | null = useMemo(() => {
+    if (!inspectedUnit) return null;
+    const live = [...viewingPlayer.board, ...viewingPlayer.bench].find((u) => u.instanceId === inspectedUnit.unitId);
+    if (live) return { unit: live, isOwn: viewingPlayer.playerId === HUMAN_ID };
+    if (inspectedUnit.snapshot) return { unit: inspectedUnit.snapshot, isOwn: inspectedUnit.isOwn };
+    return null;
+  }, [inspectedUnit, viewingPlayer]);
+
+  // Move-selection unit lookup (purely for click-to-place highlight, never opens inspector)
+  const selectedUnit: UnitInstance | null = useMemo(() => {
+    if (!selectedUnitId) return null;
+    return [...humanInternal.board, ...humanInternal.bench].find((u) => u.instanceId === selectedUnitId) ?? null;
+  }, [selectedUnitId, humanInternal.board, humanInternal.bench]);
+
+  // Live item combine preview helper
+  const getCombinePreview = (itemIndex: number | null, unit: UnitInstance): string | null => {
+    if (itemIndex === null) return null;
+    const itemId = humanInternal.itemsInventory[itemIndex];
+    if (!itemId || !isComponent(itemId)) return null;
+    const existingComp = unit.items.find((id) => isComponent(id));
+    if (!existingComp) return null;
+    const crafted = combineComponents(existingComp, itemId);
+    return crafted ? `合成 → ${crafted.name}` : null;
+  };
 
   const handleDragBoardUnitOutside = useCallback(
     (instanceId: string, clientX: number, clientY: number) => {
@@ -398,6 +450,8 @@ export const GameView: React.FC<GameViewProps> = ({
     setSavedReplay(null);
     setSelectedUnitId(null);
     setSelectedItemIndex(null);
+    setInspectedUnit(null);
+    setHoverPayload(null);
     setViewingPlayerId(HUMAN_ID);
     setPrepSecLeft(getPrepSeconds(1));
     refresh();
@@ -542,7 +596,8 @@ export const GameView: React.FC<GameViewProps> = ({
               key={trait.id}
               className={`trait-row ${activeBp ? 'active' : ''}`}
               style={{ borderLeftColor: activeBp ? trait.color : '#475569' }}
-              title={`${trait.description}\n${trait.breakpoints.map((b) => `(${b.count}) ${b.summary}`).join('\n')}`}
+              onMouseMove={(e) => setHoverPayload({ kind: 'trait', traitId: trait.id as TraitId, count, x: e.clientX, y: e.clientY })}
+              onMouseLeave={() => setHoverPayload(null)}
             >
               <div>
                 <div style={{ fontWeight: 700, color: activeBp ? '#f8fafc' : '#94a3b8' }}>{trait.name}</div>
@@ -669,10 +724,10 @@ export const GameView: React.FC<GameViewProps> = ({
           {selectedUnit && selectedItemIndex === null && isViewingSelf && !activeCombat && (
             <div className="arena-stage-header" style={{ color: '#7dd3fc', borderBottomColor: 'rgba(56,189,248,0.4)' }}>
               <span>
-                已选中【{CHAMPION_BY_ID[selectedUnit.championId]?.name} {selectedUnit.star}★】— 点击任意下方蓝格上阵/换位，拖拽至出售区或按 E 出售，右键快速上下阵
+                已选中【{CHAMPION_BY_ID[selectedUnit.championId]?.name} {selectedUnit.star}★】— 点击下方任意蓝格放置/换位（或直接拖拽，右键查看完整详情）
               </span>
               <button className="btn btn-sm" onClick={() => setSelectedUnitId(null)}>
-                取消选中
+                取消
               </button>
             </div>
           )}
@@ -690,20 +745,40 @@ export const GameView: React.FC<GameViewProps> = ({
             selectedItemId={isViewingSelf && selectedItemIndex !== null ? humanInternal.itemsInventory[selectedItemIndex] ?? null : null}
             selectedItemIndex={isViewingSelf ? selectedItemIndex : null}
             allowDrag={isViewingSelf && !activeCombat && engine.phase === 'planning'}
+            onHoverUnit={(info) => {
+              if (!info) {
+                setHoverPayload((prev) => (prev?.kind === 'unit' ? null : prev));
+                return;
+              }
+              const heldItemId = isViewingSelf && selectedItemIndex !== null ? humanInternal.itemsInventory[selectedItemIndex] ?? null : null;
+              setHoverPayload({
+                kind: 'unit',
+                unit: info.unit,
+                team: info.team,
+                isOwn: isViewingSelf && info.team === 0 && !activeCombat,
+                heldItemId,
+                x: info.clientX,
+                y: info.clientY,
+              });
+            }}
             onSelectUnit={(u, team) => {
+              // Left click ONLY handles movement/dismissal — NEVER pops up blocking detail panel!
+              setInspectedUnit(null);
               if (!u) {
                 setSelectedUnitId(null);
                 return;
               }
-              if (team === 0) setSelectedUnitId(u.instanceId);
-            }}
-            onRightClickUnit={(u) => {
-              if (!isViewingSelf || activeCombat || engine.phase !== 'planning') return;
-              if (dispatchAction({ type: 'MOVE_TO_BENCH', instanceId: u.instanceId }, '已移回备战席')) {
-                setSelectedUnitId(null);
+              if (team === 0 && isViewingSelf) {
+                setSelectedUnitId((prev) => (prev === u.instanceId ? null : u.instanceId));
               }
             }}
+            onRightClickUnit={(u, team) => {
+              // TFT / Golden Spatula style: Right-click pins the complete Unit Detail Panel!
+              setHoverPayload(null);
+              setInspectedUnit({ unitId: u.instanceId, snapshot: u, isOwn: isViewingSelf && team === 0 && !activeCombat });
+            }}
             onHexClick={(arenaRow, col) => {
+              setInspectedUnit(null);
               if (!isViewingSelf || activeCombat || engine.phase !== 'planning') return;
               if (arenaRow >= 4 && selectedUnitId) {
                 if (dispatchAction({ type: 'MOVE_TO_BOARD', instanceId: selectedUnitId, row: arenaRow - 4, col })) {
@@ -712,10 +787,14 @@ export const GameView: React.FC<GameViewProps> = ({
               }
             }}
             onMoveUnit={(instanceId, ownRow, col) => {
+              setInspectedUnit(null);
+              setSelectedUnitId(null);
               if (!isViewingSelf || activeCombat) return;
               dispatchAction({ type: 'MOVE_TO_BOARD', instanceId, row: ownRow, col });
             }}
             onDropBenchUnit={(instanceId, ownRow, col) => {
+              setInspectedUnit(null);
+              setSelectedUnitId(null);
               if (!isViewingSelf || activeCombat) return;
               dispatchAction({ type: 'MOVE_TO_BOARD', instanceId, row: ownRow, col });
             }}
@@ -728,64 +807,87 @@ export const GameView: React.FC<GameViewProps> = ({
             onCombatComplete={finishCombatPlayback}
           />
 
-          {/* Selected Unit Inspector Popover */}
-          {selectedUnit && !activeCombat && (
-            <div className="panel unit-inspector">
+          {/* Right-Click Pinned Unit Detail Panel (TFT / Golden Spatula convention) */}
+          {inspectedUnitLive && (
+            <div className="panel unit-inspector" style={{ width: 288 }}>
               {(() => {
-                const def = CHAMPION_BY_ID[selectedUnit.championId];
-                if (!def) return null;
-                const combineHint = isViewingSelf ? getCombinePreview(selectedItemIndex, selectedUnit) : null;
+                const u = inspectedUnitLive.unit;
+                const def = CHAMPION_BY_ID[u.championId];
+                const stats = computeDisplayUnitStats(u);
+                if (!def || !stats) return null;
+                const combineHint = inspectedUnitLive.isOwn ? getCombinePreview(selectedItemIndex, u) : null;
                 return (
                   <>
                     <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 6 }}>
-                      <ChampionArt championId={def.id} size={42} star={selectedUnit.star} />
+                      <ChampionArt championId={def.id} size={44} star={u.star} />
                       <div style={{ flex: 1 }}>
                         <div style={{ fontWeight: 800, color: '#fef08a', fontSize: 14 }}>
-                          {def.name} {'★'.repeat(selectedUnit.star)}
+                          {def.name} {'★'.repeat(u.star)} <span style={{ fontSize: 11, color: COST_COLORS[def.cost] }}>{def.cost}费</span>
                         </div>
                         <div style={{ fontSize: 11, color: 'var(--cyan)' }}>
                           {TRAIT_BY_ID[def.faction]?.name} · {def.classes.map((c) => TRAIT_BY_ID[c]?.name).join('/')}
                         </div>
                       </div>
-                      <button className="btn btn-sm" onClick={() => setSelectedUnitId(null)}>
+                      <button className="btn btn-sm" onClick={() => setInspectedUnit(null)}>
                         ×
                       </button>
                     </div>
-                    <div style={{ fontSize: 11, color: '#cbd5e1', lineHeight: 1.4, marginBottom: 6 }}>
-                      <b>{def.ability.name}：</b>
+                    <div
+                      style={{
+                        display: 'grid',
+                        gridTemplateColumns: 'repeat(3, 1fr)',
+                        gap: '3px 6px',
+                        padding: '5px 7px',
+                        borderRadius: 6,
+                        background: 'rgba(30, 41, 59, 0.72)',
+                        fontSize: 11,
+                        marginBottom: 6,
+                      }}
+                    >
+                      <span>生命 <b style={{ color: '#34d399' }}>{stats.hp}</b></span>
+                      <span>攻击 <b style={{ color: '#fb923c' }}>{stats.ad}</b></span>
+                      <span>攻速 <b>{stats.as}</b></span>
+                      <span>护甲 <b>{stats.armor}</b></span>
+                      <span>魔抗 <b>{stats.mr}</b></span>
+                      <span>射程 <b>{stats.range}格</b></span>
+                    </div>
+                    <div style={{ fontSize: 11, color: '#cbd5e1', lineHeight: 1.45, marginBottom: 6 }}>
+                      <b style={{ color: '#fde047' }}>{def.ability.name}</b>（蓝耗 {stats.startMana}/{stats.maxMana}）：
                       {def.ability.description}
                     </div>
-                    {selectedUnit.growth && (
+                    {u.growth && (
                       <div style={{ padding: '4px 6px', borderRadius: 5, background: 'rgba(245,158,11,0.15)', color: '#fde047', fontSize: 11, marginBottom: 6 }}>
-                        永久成长：+{selectedUnit.growth.bonusValue} / +{selectedUnit.growth.maxBonus} (累计 {selectedUnit.growth.progress})
+                        永久成长：+{u.growth.bonusValue} / +{u.growth.maxBonus} (累计 {u.growth.progress})
                       </div>
                     )}
-                    {selectedUnit.items.length > 0 && (
-                      <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginBottom: 6 }}>
-                        {selectedUnit.items.map((iid, idx) => (
-                          <span key={`${iid}_${idx}`} className="pill" style={{ borderLeft: `3px solid ${ITEM_BY_ID[iid]?.color}` }}>
-                            {ITEM_BY_ID[iid]?.name ?? iid}
-                          </span>
-                        ))}
+                    {u.items.length > 0 && (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 3, marginBottom: 6 }}>
+                        {u.items.map((iid, idx) => {
+                          const it = ITEM_BY_ID[iid];
+                          return (
+                            <div key={`${iid}_${idx}`} style={{ fontSize: 10, padding: '3px 6px', borderRadius: 5, background: 'rgba(15,23,42,0.85)', borderLeft: `3px solid ${it?.color}` }}>
+                              <b style={{ color: '#fef08a' }}>{it?.name ?? iid}</b>：{it?.description}
+                            </div>
+                          );
+                        })}
                       </div>
                     )}
                     {combineHint && (
                       <div style={{ fontSize: 11, color: '#34d399', fontWeight: 700, marginBottom: 6 }}>{combineHint}</div>
                     )}
-                    {isViewingSelf && humanInternal.itemsInventory.length > 0 && (
+                    {inspectedUnitLive.isOwn && humanInternal.itemsInventory.length > 0 && (
                       <div style={{ marginBottom: 6 }}>
                         <div style={{ fontSize: 10, color: 'var(--gold)', marginBottom: 3 }}>快捷穿戴装备：</div>
                         <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
                           {humanInternal.itemsInventory.map((iid, iIdx) => {
                             const it = ITEM_BY_ID[iid];
-                            const preview = getCombinePreview(iIdx, selectedUnit);
+                            const preview = getCombinePreview(iIdx, u);
                             return (
                               <button
                                 key={`${iid}_${iIdx}`}
                                 className="btn btn-sm"
                                 style={{ fontSize: 10, padding: '2px 6px', borderColor: it?.color }}
-                                title={preview ? `${it?.name} (${preview})` : it?.description}
-                                onClick={() => handleEquipOrConsume(iIdx, selectedUnit.instanceId)}
+                                onClick={() => handleEquipOrConsume(iIdx, u.instanceId)}
                               >
                                 {it?.name}
                                 {preview ? ` (${preview})` : ''}
@@ -795,36 +897,39 @@ export const GameView: React.FC<GameViewProps> = ({
                         </div>
                       </div>
                     )}
-                    {isViewingSelf && (
+                    {inspectedUnitLive.isOwn && (
                       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                        {selectedUnit.location === 'board' ? (
+                        {u.location === 'board' ? (
                           <button
                             className="btn btn-sm"
                             onClick={() => {
-                              if (dispatchAction({ type: 'MOVE_TO_BENCH', instanceId: selectedUnit.instanceId })) {
-                                setSelectedUnitId(null);
+                              if (dispatchAction({ type: 'MOVE_TO_BENCH', instanceId: u.instanceId })) {
+                                setInspectedUnit(null);
                               }
                             }}
                           >
-                            移回备战席
+                            移回备战席 (W)
                           </button>
                         ) : (
                           <button
                             className="btn btn-sm btn-cyan"
-                            onClick={() => handleQuickDeployUnit(selectedUnit)}
+                            onClick={() => {
+                              handleQuickDeployUnit(u);
+                              setInspectedUnit(null);
+                            }}
                           >
-                            一键上阵
+                            一键上阵 (W)
                           </button>
                         )}
                         <button
                           className="btn btn-sm btn-crimson"
                           onClick={() => {
-                            if (dispatchAction({ type: 'SELL_UNIT', instanceId: selectedUnit.instanceId }, '已出售')) {
-                              setSelectedUnitId(null);
+                            if (dispatchAction({ type: 'SELL_UNIT', instanceId: u.instanceId }, '已出售')) {
+                              setInspectedUnit(null);
                             }
                           }}
                         >
-                          出售 +{getSellValue(def.cost, selectedUnit.star)}g (E)
+                          出售 +{getSellValue(def.cost, u.star)}g (E)
                         </button>
                       </div>
                     )}
@@ -899,11 +1004,15 @@ export const GameView: React.FC<GameViewProps> = ({
                   <div
                     key={`${iid}_${idx}`}
                     draggable={!activeCombat && engine.phase === 'planning'}
-                    onDragStart={(e) => e.dataTransfer.setData('application/x-arena-item', String(idx))}
+                    onDragStart={(e) => {
+                      setHoverPayload(null);
+                      e.dataTransfer.setData('application/x-arena-item', String(idx));
+                    }}
+                    onMouseMove={(e) => setHoverPayload({ kind: 'item', itemId: iid, x: e.clientX, y: e.clientY })}
+                    onMouseLeave={() => setHoverPayload(null)}
                     onClick={() => setSelectedItemIndex(selectedItemIndex === idx ? null : idx)}
                     className={`item-chip ${selectedItemIndex === idx ? 'selected' : ''}`}
                     style={{ borderColor: it?.color ?? '#94a3b8' }}
-                    title={`${it?.name ?? iid}\n${it?.description ?? ''}\n点击或拖拽到己方棋子穿戴/合成`}
                   >
                     <span style={{ color: it?.color ?? '#f8fafc', fontWeight: 800, lineHeight: 1.1 }}>
                       {(it?.name ?? iid).slice(0, 4)}
@@ -929,7 +1038,17 @@ export const GameView: React.FC<GameViewProps> = ({
                   className={`bench-slot ${unit ? 'occupied' : ''} ${unit && selectedUnitId === unit.instanceId ? 'selected' : ''}`}
                   style={{ borderColor: def ? COST_COLORS[def.cost] : undefined }}
                   draggable={Boolean(unit) && !activeCombat && engine.phase === 'planning'}
-                  onDragStart={(e) => unit && e.dataTransfer.setData('application/x-arena-unit', unit.instanceId)}
+                  onDragStart={(e) => {
+                    setHoverPayload(null);
+                    if (unit) e.dataTransfer.setData('application/x-arena-unit', unit.instanceId);
+                  }}
+                  onMouseMove={(e) => {
+                    if (unit) {
+                      const heldItemId = selectedItemIndex !== null ? humanInternal.itemsInventory[selectedItemIndex] ?? null : null;
+                      setHoverPayload({ kind: 'unit', unit, team: 0, isOwn: true, heldItemId, x: e.clientX, y: e.clientY });
+                    }
+                  }}
+                  onMouseLeave={() => setHoverPayload(null)}
                   onDragOver={(e) => e.preventDefault()}
                   onDrop={(e) => {
                     e.preventDefault();
@@ -945,11 +1064,18 @@ export const GameView: React.FC<GameViewProps> = ({
                   }}
                   onContextMenu={(e) => {
                     e.preventDefault();
+                    if (unit) {
+                      setHoverPayload(null);
+                      setInspectedUnit({ unitId: unit.instanceId, snapshot: unit, isOwn: true });
+                    }
+                  }}
+                  onDoubleClick={() => {
                     if (unit && !activeCombat && engine.phase === 'planning') {
                       handleQuickDeployUnit(unit);
                     }
                   }}
                   onClick={() => {
+                    setInspectedUnit(null);
                     if (unit && selectedItemIndex !== null) {
                       handleEquipOrConsume(selectedItemIndex, unit.instanceId);
                       return;
@@ -971,11 +1097,6 @@ export const GameView: React.FC<GameViewProps> = ({
                       setSelectedUnitId(null);
                     }
                   }}
-                  title={
-                    unit && def
-                      ? `${def.name} ${unit.star}★${combineHint ? `\n${combineHint}` : '\n拖拽或点选后点击棋盘上阵'}`
-                      : `备战席 #${slot + 1}`
-                  }
                 >
                   {unit && def ? (
                     <div style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '0 3px', width: '100%' }}>
@@ -1085,8 +1206,15 @@ export const GameView: React.FC<GameViewProps> = ({
                   key={slot.slotIndex}
                   className={`shop-card ${slot.purchased || !def ? 'purchased' : ''} ${!canAfford ? 'unaffordable' : ''} ${willUpgrade && !slot.purchased ? 'upgrade-glow' : ''}`}
                   style={{ borderColor: def ? COST_COLORS[def.cost] : '#334155' }}
+                  onMouseMove={(e) => {
+                    if (def && !slot.purchased) {
+                      setHoverPayload({ kind: 'shop', championId: def.id, x: e.clientX, y: e.clientY });
+                    }
+                  }}
+                  onMouseLeave={() => setHoverPayload(null)}
                   onClick={() => {
                     if (!slot.purchased && def && !activeCombat && engine.phase === 'planning') {
+                      setHoverPayload(null);
                       dispatchAction({ type: 'BUY_SHOP', slotIndex: slot.slotIndex });
                     }
                   }}
@@ -1205,6 +1333,7 @@ export const GameView: React.FC<GameViewProps> = ({
           </div>
         </div>
       )}
+      <FloatingTooltip payload={hoverPayload} />
     </div>
   );
 };

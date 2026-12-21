@@ -24,7 +24,8 @@ export interface ArenaCanvasProps {
   selectedItemIndex?: number | null;
   allowDrag?: boolean;
   onSelectUnit?: (unit: UnitInstance | null, team: 0 | 1) => void;
-  onRightClickUnit?: (unit: UnitInstance) => void;
+  onHoverUnit?: (info: { unit: UnitInstance; team: 0 | 1; clientX: number; clientY: number } | null) => void;
+  onRightClickUnit?: (unit: UnitInstance, team: 0 | 1) => void;
   onHexClick?: (arenaRow: number, col: number) => void;
   onMoveUnit?: (instanceId: string, ownRow: number, col: number) => void;
   onDropBenchUnit?: (instanceId: string, ownRow: number, col: number) => void;
@@ -1124,12 +1125,61 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = (props) => {
     const pt = getRelativePoint(e);
     if (!pt) return;
     const layout = getCurrentLayout();
-    hoverHexRef.current = pixelToNearestHex(layout, pt.x, pt.y);
+    const hex = pixelToNearestHex(layout, pt.x, pt.y);
+    hoverHexRef.current = hex;
+
     if (dragRef.current) {
       dragRef.current.px = pt.x;
       dragRef.current.py = pt.y;
       if (Math.hypot(pt.x - dragRef.current.startX, pt.y - dragRef.current.startY) > 6) {
         dragRef.current.moved = true;
+        props.onHoverUnit?.(null);
+      }
+      return;
+    }
+
+    // Hover unit detection (works in planning, sandbox, AND live combat!)
+    if (props.onHoverUnit) {
+      if (props.mode === 'combat' && props.combatResult) {
+        let hit: LiveCombatActor | null = null;
+        let bestD2 = (layout.radius * 0.95) ** 2;
+        for (const a of actorsRef.current.values()) {
+          if (!a.alive && !a.reviving) continue;
+          const d2 = (pt.x - a.x) ** 2 + (pt.y - a.y) ** 2;
+          if (d2 < bestD2) {
+            bestD2 = d2;
+            hit = a;
+          }
+        }
+        if (hit && CHAMPION_BY_ID[hit.snap.championId]) {
+          props.onHoverUnit({
+            unit: {
+              instanceId: hit.snap.instanceId,
+              championId: hit.snap.championId,
+              star: hit.snap.star,
+              items: hit.snap.items,
+              location: 'board',
+              row: hit.snap.row,
+              col: hit.snap.col,
+              benchSlot: -1,
+            },
+            team: hit.snap.team,
+            clientX: e.clientX,
+            clientY: e.clientY,
+          });
+        } else {
+          props.onHoverUnit(null);
+        }
+      } else if (hex) {
+        if (hex.row >= 4) {
+          const fu = props.friendlyUnits.find((u) => u.row === hex.row - 4 && u.col === hex.col);
+          props.onHoverUnit(fu ? { unit: fu, team: 0, clientX: e.clientX, clientY: e.clientY } : null);
+        } else {
+          const eu = (props.enemyUnits ?? []).find((u) => u.row === 3 - hex.row && u.col === 6 - hex.col);
+          props.onHoverUnit(eu ? { unit: eu, team: 1, clientX: e.clientX, clientY: e.clientY } : null);
+        }
+      } else {
+        props.onHoverUnit(null);
       }
     }
   };
@@ -1157,13 +1207,47 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = (props) => {
 
   const handleContextMenu = (e: React.MouseEvent) => {
     e.preventDefault();
-    if (props.mode !== 'planning' || !props.allowDrag) return;
     const pt = getRelativePoint(e);
     if (!pt) return;
-    const hex = pixelToNearestHex(getCurrentLayout(), pt.x, pt.y);
-    if (hex && hex.row >= 4) {
+    const layout = getCurrentLayout();
+
+    if (props.mode === 'combat' && props.combatResult) {
+      let hit: LiveCombatActor | null = null;
+      let bestD2 = (layout.radius * 0.95) ** 2;
+      for (const a of actorsRef.current.values()) {
+        if (!a.alive && !a.reviving) continue;
+        const d2 = (pt.x - a.x) ** 2 + (pt.y - a.y) ** 2;
+        if (d2 < bestD2) {
+          bestD2 = d2;
+          hit = a;
+        }
+      }
+      if (hit && CHAMPION_BY_ID[hit.snap.championId]) {
+        props.onRightClickUnit?.(
+          {
+            instanceId: hit.snap.instanceId,
+            championId: hit.snap.championId,
+            star: hit.snap.star,
+            items: hit.snap.items,
+            location: 'board',
+            row: hit.snap.row,
+            col: hit.snap.col,
+            benchSlot: -1,
+          },
+          hit.snap.team
+        );
+      }
+      return;
+    }
+
+    const hex = pixelToNearestHex(layout, pt.x, pt.y);
+    if (!hex) return;
+    if (hex.row >= 4) {
       const fu = props.friendlyUnits.find((u) => u.row === hex.row - 4 && u.col === hex.col);
-      if (fu) props.onRightClickUnit?.(fu);
+      if (fu) props.onRightClickUnit?.(fu, 0);
+    } else {
+      const eu = (props.enemyUnits ?? []).find((u) => u.row === 3 - hex.row && u.col === 6 - hex.col);
+      if (eu) props.onRightClickUnit?.(eu, 1);
     }
   };
 
@@ -1200,6 +1284,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = (props) => {
       onContextMenu={handleContextMenu}
       onPointerLeave={() => {
         hoverHexRef.current = null;
+        props.onHoverUnit?.(null);
       }}
       onDragOver={(e) => {
         e.preventDefault();

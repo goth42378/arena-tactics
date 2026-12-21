@@ -60,13 +60,17 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ settings, onChange
           </label>
 
           <div className="panel" style={{ padding: 10, fontSize: 12 }}>
-            <div style={{ color: 'var(--gold)', fontWeight: 700, marginBottom: 6 }}>当前快捷键绑定</div>
+            <div style={{ color: 'var(--gold)', fontWeight: 700, marginBottom: 6 }}>云顶 / 金铲铲同款键鼠操作</div>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, color: '#cbd5e1' }}>
+              <div>查看棋子详情：<b>鼠标悬停 / 右键</b></div>
+              <div>拖拽换位穿装：<b>左键拖动</b></div>
+              <div>悬停快捷上下阵：<b>W</b></div>
+              <div>悬停直接出售：<b>E</b></div>
               <div>刷新商店：<b>D</b></div>
               <div>购买经验：<b>F</b></div>
-              <div>出售选中棋子：<b>E</b></div>
               <div>快速购买商店：<b>1 ~ 5</b></div>
               <div>返回己方棋盘：<b>Space</b></div>
+              <div>关闭弹窗/取消：<b>Esc</b></div>
               <div>暂停/继续：<b>P</b></div>
             </div>
           </div>
