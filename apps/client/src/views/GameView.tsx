@@ -56,6 +56,38 @@ function createSoloMatch(seed: number) {
   return { engine, botMap, aiRng: new SeededRng(seed ^ 0x9e3779b9) };
 }
 
+function flipCombatPerspective(res: CombatResult): CombatResult {
+  return {
+    ...res,
+    winner: res.winner === 0 ? 1 : res.winner === 1 ? 0 : 'tie',
+    survivingTeam0: res.survivingTeam1,
+    survivingTeam1: res.survivingTeam0,
+    playerDamageToTeam0: res.playerDamageToTeam1,
+    playerDamageToTeam1: res.playerDamageToTeam0,
+    initialUnits: res.initialUnits.map((u) => ({
+      ...u,
+      team: u.team === 0 ? 1 : 0,
+      row: 7 - u.row,
+      col: 6 - u.col,
+    })),
+    unitStats: res.unitStats.map((s) => ({
+      ...s,
+      team: s.team === 0 ? 1 : 0,
+    })),
+    events: res.events.map((ev) => ({
+      ...ev,
+      fromRow: ev.fromRow !== undefined ? 7 - ev.fromRow : undefined,
+      fromCol: ev.fromCol !== undefined ? 6 - ev.fromCol : undefined,
+      toRow: ev.toRow !== undefined ? 7 - ev.toRow : undefined,
+      toCol: ev.toCol !== undefined ? 6 - ev.toCol : undefined,
+      extra:
+        ev.extra && typeof ev.extra.team === 'number'
+          ? { ...ev.extra, team: ev.extra.team === 0 ? 1 : 0 }
+          : ev.extra,
+    })),
+  };
+}
+
 export const GameView: React.FC<GameViewProps> = ({
   settings,
   onOpenSettings,
@@ -125,7 +157,10 @@ export const GameView: React.FC<GameViewProps> = ({
 
   const dispatchAction = useCallback(
     (action: PlayerAction, successNote?: string) => {
-      if (activeCombat) return false;
+      if (activeCombat) {
+        showToast('战斗进行中，请等待结束或点击顶部「跳过回放」后再操作');
+        return false;
+      }
       const res = sessionRef.current!.engine.applyAction(HUMAN_ID, action);
       if (!res.ok) {
         showToast(res.reason ?? '操作无效');
@@ -167,14 +202,15 @@ export const GameView: React.FC<GameViewProps> = ({
     setViewingPlayerId(HUMAN_ID);
 
     if (pairing) {
-      // Orient CombatResult perspective so human is visually bottom (Team 0) if human was team1
+      // Always orient combat perspective so Human is visually bottom (Team 0)!
       const isHumanTeam1 = pairing.team1PlayerId === HUMAN_ID && !pairing.isGhost;
+      const orientedResult = isHumanTeam1 ? flipCombatPerspective(pairing.result) : pairing.result;
       const oppName = isHumanTeam1
         ? (eng.getPlayer(pairing.team0PlayerId)?.name ?? '对手')
         : pairing.team1Name;
       setCombatPaused(false);
       setActiveCombat({
-        result: pairing.result,
+        result: orientedResult,
         opponentName: oppName,
         roundKey: summary.roundKey,
         isPve: pairing.isPve,
@@ -295,6 +331,48 @@ export const GameView: React.FC<GameViewProps> = ({
     const crafted = combineComponents(existingComp, itemId);
     return crafted ? `合成 → ${crafted.name}` : null;
   };
+
+  const handleQuickDeployUnit = useCallback(
+    (unit: UnitInstance) => {
+      const def = CHAMPION_BY_ID[unit.championId];
+      const rows = def && def.stats.range <= 1 ? [0, 1, 2, 3] : [3, 2, 1, 0];
+      const cols = [3, 2, 4, 1, 5, 0, 6];
+      for (const r of rows) {
+        for (const c of cols) {
+          if (!humanInternal.board.some((b) => b.row === r && b.col === c)) {
+            if (dispatchAction({ type: 'MOVE_TO_BOARD', instanceId: unit.instanceId, row: r, col: c })) {
+              setSelectedUnitId(null);
+            }
+            return;
+          }
+        }
+      }
+      showToast('棋盘已无空位，请拖到已有棋子上替换');
+    },
+    [dispatchAction, humanInternal.board, showToast]
+  );
+
+  const handleDragBoardUnitOutside = useCallback(
+    (instanceId: string, clientX: number, clientY: number) => {
+      const els = document.elementsFromPoint(clientX, clientY);
+      for (const el of els) {
+        if (el.getAttribute('data-sell-zone') === 'true') {
+          if (dispatchAction({ type: 'SELL_UNIT', instanceId }, '已出售棋子')) {
+            setSelectedUnitId(null);
+          }
+          return;
+        }
+        const slotAttr = el.getAttribute('data-bench-slot');
+        if (slotAttr !== null) {
+          if (dispatchAction({ type: 'MOVE_TO_BENCH', instanceId, benchSlot: Number(slotAttr) })) {
+            setSelectedUnitId(null);
+          }
+          return;
+        }
+      }
+    },
+    [dispatchAction]
+  );
 
   const handleEquipOrConsume = useCallback(
     (itemIndex: number, targetInstanceId: string) => {
@@ -580,10 +658,21 @@ export const GameView: React.FC<GameViewProps> = ({
           {selectedItemIndex !== null && isViewingSelf && !activeCombat && (
             <div className="arena-stage-header" style={{ color: '#fef08a', borderBottomColor: 'rgba(253,224,71,0.4)' }}>
               <span>
-                已选中装备【{ITEM_BY_ID[humanInternal.itemsInventory[selectedItemIndex]]?.name}】— 点击棋盘或备战席友军即可穿戴/合成
+                已选中装备【{ITEM_BY_ID[humanInternal.itemsInventory[selectedItemIndex]]?.name}】— 点击发光友军即可穿戴/合成
               </span>
               <button className="btn btn-sm" onClick={() => setSelectedItemIndex(null)}>
                 取消
+              </button>
+            </div>
+          )}
+
+          {selectedUnit && selectedItemIndex === null && isViewingSelf && !activeCombat && (
+            <div className="arena-stage-header" style={{ color: '#7dd3fc', borderBottomColor: 'rgba(56,189,248,0.4)' }}>
+              <span>
+                已选中【{CHAMPION_BY_ID[selectedUnit.championId]?.name} {selectedUnit.star}★】— 点击任意下方蓝格上阵/换位，拖拽至出售区或按 E 出售，右键快速上下阵
+              </span>
+              <button className="btn btn-sm" onClick={() => setSelectedUnitId(null)}>
+                取消选中
               </button>
             </div>
           )}
@@ -598,6 +687,7 @@ export const GameView: React.FC<GameViewProps> = ({
             combatPaused={combatPaused}
             simplifiedVfx={settings.simplifiedVfx}
             selectedUnitId={selectedUnitId}
+            selectedItemId={isViewingSelf && selectedItemIndex !== null ? humanInternal.itemsInventory[selectedItemIndex] ?? null : null}
             selectedItemIndex={isViewingSelf ? selectedItemIndex : null}
             allowDrag={isViewingSelf && !activeCombat && engine.phase === 'planning'}
             onSelectUnit={(u, team) => {
@@ -606,6 +696,12 @@ export const GameView: React.FC<GameViewProps> = ({
                 return;
               }
               if (team === 0) setSelectedUnitId(u.instanceId);
+            }}
+            onRightClickUnit={(u) => {
+              if (!isViewingSelf || activeCombat || engine.phase !== 'planning') return;
+              if (dispatchAction({ type: 'MOVE_TO_BENCH', instanceId: u.instanceId }, '已移回备战席')) {
+                setSelectedUnitId(null);
+              }
             }}
             onHexClick={(arenaRow, col) => {
               if (!isViewingSelf || activeCombat || engine.phase !== 'planning') return;
@@ -627,6 +723,7 @@ export const GameView: React.FC<GameViewProps> = ({
               if (!isViewingSelf || activeCombat) return;
               handleEquipOrConsume(itemIndex, targetInstanceId);
             }}
+            onDragUnitOutside={handleDragBoardUnitOutside}
             onCombatProgress={(cur, total) => setCombatClock({ cur, total })}
             onCombatComplete={finishCombatPlayback}
           />
@@ -675,14 +772,48 @@ export const GameView: React.FC<GameViewProps> = ({
                     {combineHint && (
                       <div style={{ fontSize: 11, color: '#34d399', fontWeight: 700, marginBottom: 6 }}>{combineHint}</div>
                     )}
+                    {isViewingSelf && humanInternal.itemsInventory.length > 0 && (
+                      <div style={{ marginBottom: 6 }}>
+                        <div style={{ fontSize: 10, color: 'var(--gold)', marginBottom: 3 }}>快捷穿戴装备：</div>
+                        <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                          {humanInternal.itemsInventory.map((iid, iIdx) => {
+                            const it = ITEM_BY_ID[iid];
+                            const preview = getCombinePreview(iIdx, selectedUnit);
+                            return (
+                              <button
+                                key={`${iid}_${iIdx}`}
+                                className="btn btn-sm"
+                                style={{ fontSize: 10, padding: '2px 6px', borderColor: it?.color }}
+                                title={preview ? `${it?.name} (${preview})` : it?.description}
+                                onClick={() => handleEquipOrConsume(iIdx, selectedUnit.instanceId)}
+                              >
+                                {it?.name}
+                                {preview ? ` (${preview})` : ''}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
                     {isViewingSelf && (
-                      <div style={{ display: 'flex', gap: 6 }}>
-                        {selectedUnit.location === 'board' && (
+                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                        {selectedUnit.location === 'board' ? (
                           <button
                             className="btn btn-sm"
-                            onClick={() => dispatchAction({ type: 'MOVE_TO_BENCH', instanceId: selectedUnit.instanceId })}
+                            onClick={() => {
+                              if (dispatchAction({ type: 'MOVE_TO_BENCH', instanceId: selectedUnit.instanceId })) {
+                                setSelectedUnitId(null);
+                              }
+                            }}
                           >
                             移回备战席
+                          </button>
+                        ) : (
+                          <button
+                            className="btn btn-sm btn-cyan"
+                            onClick={() => handleQuickDeployUnit(selectedUnit)}
+                          >
+                            一键上阵
                           </button>
                         )}
                         <button
@@ -794,6 +925,7 @@ export const GameView: React.FC<GameViewProps> = ({
               return (
                 <div
                   key={slot}
+                  data-bench-slot={slot}
                   className={`bench-slot ${unit ? 'occupied' : ''} ${unit && selectedUnitId === unit.instanceId ? 'selected' : ''}`}
                   style={{ borderColor: def ? COST_COLORS[def.cost] : undefined }}
                   draggable={Boolean(unit) && !activeCombat && engine.phase === 'planning'}
@@ -811,10 +943,26 @@ export const GameView: React.FC<GameViewProps> = ({
                       dispatchAction({ type: 'MOVE_TO_BENCH', instanceId: dragUid, benchSlot: slot });
                     }
                   }}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    if (unit && !activeCombat && engine.phase === 'planning') {
+                      handleQuickDeployUnit(unit);
+                    }
+                  }}
                   onClick={() => {
                     if (unit && selectedItemIndex !== null) {
                       handleEquipOrConsume(selectedItemIndex, unit.instanceId);
                       return;
+                    }
+                    // If a board unit is currently selected and user clicks a bench unit -> instant swap!
+                    if (unit && selectedUnitId && selectedUnitId !== unit.instanceId) {
+                      const selIsBoard = humanInternal.board.some((b) => b.instanceId === selectedUnitId);
+                      if (selIsBoard) {
+                        if (dispatchAction({ type: 'SWAP_UNITS', instanceIdA: selectedUnitId, instanceIdB: unit.instanceId }, '已互换上阵')) {
+                          setSelectedUnitId(null);
+                        }
+                        return;
+                      }
                     }
                     if (unit) {
                       setSelectedUnitId(selectedUnitId === unit.instanceId ? null : unit.instanceId);
@@ -852,6 +1000,7 @@ export const GameView: React.FC<GameViewProps> = ({
           </div>
 
           <div
+            data-sell-zone="true"
             className="sell-zone"
             onDragOver={(e) => e.preventDefault()}
             onDrop={(e) => {
