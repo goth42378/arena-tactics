@@ -19,7 +19,7 @@ import { MatchEngine } from '@arena/game-core';
 import { runAiTurnsForCurrentPhase } from '@arena/ai-sdk';
 import { SEVEN_AI_OPPONENTS } from '@arena/bots';
 import { exportMatchReplay, MatchReplayFile } from '@arena/replay';
-import { ArenaCanvas } from '../pixi/ArenaCanvas';
+import { ArenaCanvas, ArenaCanvasHandle } from '../pixi/ArenaCanvas';
 import { COST_COLORS, ClientSettings, saveReplayToLibrary } from '../state/settings';
 import { AuctionModal } from '../ui/AuctionModal';
 import { AugmentModal } from '../ui/AugmentModal';
@@ -104,11 +104,17 @@ export const GameView: React.FC<GameViewProps> = ({
   const [, setTick] = useState(0);
   const refresh = useCallback(() => setTick((v) => v + 1), []);
 
+  const canvasRef = useRef<ArenaCanvasHandle | null>(null);
   const [viewingPlayerId, setViewingPlayerId] = useState<string>(HUMAN_ID);
   const [selectedUnitId, setSelectedUnitId] = useState<string | null>(null); // click-move target only (never opens inspector!)
   const [inspectedUnit, setInspectedUnit] = useState<{ unitId: string; snapshot?: UnitInstance; isOwn: boolean } | null>(null); // opened ONLY via Right-Click!
   const [hoverPayload, setHoverPayload] = useState<HoverPayload | null>(null);
   const [selectedItemIndex, setSelectedItemIndex] = useState<number | null>(null);
+  const [pointerDrag, setPointerDrag] = useState<
+    | { kind: 'item'; itemIndex: number; itemId: string; startX: number; startY: number; x: number; y: number; moved: boolean }
+    | { kind: 'bench_unit'; unitId: string; championId: string; star: 1 | 2 | 3; startX: number; startY: number; x: number; y: number; moved: boolean }
+    | null
+  >(null);
   const [toast, setToast] = useState<string | null>(null);
 
   // Combat playback & auction reveal overlays
@@ -443,6 +449,99 @@ export const GameView: React.FC<GameViewProps> = ({
     [dispatchAction, humanInternal.itemsInventory]
   );
 
+  // Unified window-level Pointer Drag handler for Items (drag onto board unit, bench unit, OR another component in tray!) AND Bench Units!
+  useEffect(() => {
+    if (!pointerDrag) return;
+    const onMove = (e: PointerEvent) => {
+      setPointerDrag((prev) => {
+        if (!prev) return null;
+        const moved = prev.moved || Math.hypot(e.clientX - prev.startX, e.clientY - prev.startY) > 5;
+        if (moved) setHoverPayload(null);
+        return { ...prev, x: e.clientX, y: e.clientY, moved };
+      });
+    };
+    const onUp = (e: PointerEvent) => {
+      const drag = pointerDrag;
+      setPointerDrag(null);
+      const moved = drag.moved || Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) > 5;
+
+      if (!moved) {
+        // Short click fallback: toggle click-to-equip or click-to-move
+        if (drag.kind === 'item') {
+          setSelectedItemIndex((cur) => {
+            if (cur === drag.itemIndex) return null;
+            // If clicking second component while holding a component -> combine them directly!
+            if (
+              cur !== null &&
+              cur !== drag.itemIndex &&
+              isComponent(humanInternal.itemsInventory[cur] ?? '') &&
+              isComponent(drag.itemId)
+            ) {
+              dispatchAction({ type: 'COMBINE_ITEMS', itemIndexA: cur, itemIndexB: drag.itemIndex });
+              return null;
+            }
+            return drag.itemIndex;
+          });
+        }
+        return;
+      }
+
+      const els = document.elementsFromPoint(e.clientX, e.clientY);
+
+      if (drag.kind === 'item') {
+        // 1. Check drop onto another component inside Item Tray -> direct combine!
+        for (const el of els) {
+          const otherIdxAttr = el.getAttribute('data-item-index');
+          if (otherIdxAttr !== null) {
+            const otherIdx = Number(otherIdxAttr);
+            if (otherIdx !== drag.itemIndex) {
+              dispatchAction({ type: 'COMBINE_ITEMS', itemIndexA: drag.itemIndex, itemIndexB: otherIdx });
+              return;
+            }
+          }
+          // 2. Check drop onto a Bench Unit
+          const benchUid = el.getAttribute('data-bench-unit-id');
+          if (benchUid) {
+            handleEquipOrConsume(drag.itemIndex, benchUid);
+            return;
+          }
+        }
+        // 3. Check generous snap drop onto a Board Unit on the Canvas2D!
+        const hit = canvasRef.current?.hitTestClientPoint(e.clientX, e.clientY);
+        if (hit?.friendlyUnit) {
+          handleEquipOrConsume(drag.itemIndex, hit.friendlyUnit.instanceId);
+          return;
+        }
+      } else if (drag.kind === 'bench_unit') {
+        // 1. Check drop onto Sell Zone or another Bench Slot
+        for (const el of els) {
+          if (el.getAttribute('data-sell-zone') === 'true') {
+            dispatchAction({ type: 'SELL_UNIT', instanceId: drag.unitId }, '已出售棋子');
+            return;
+          }
+          const slotAttr = el.getAttribute('data-bench-slot');
+          if (slotAttr !== null) {
+            dispatchAction({ type: 'MOVE_TO_BENCH', instanceId: drag.unitId, benchSlot: Number(slotAttr) });
+            return;
+          }
+        }
+        // 2. Check drop onto bottom 4x7 Hex Board (deploy or swap!)
+        const hit = canvasRef.current?.hitTestClientPoint(e.clientX, e.clientY);
+        if (hit?.hex && hit.hex.row >= 4) {
+          dispatchAction({ type: 'MOVE_TO_BOARD', instanceId: drag.unitId, row: hit.hex.row - 4, col: hit.hex.col });
+          return;
+        }
+      }
+    };
+
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    return () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+    };
+  }, [dispatchAction, handleEquipOrConsume, humanInternal.itemsInventory, pointerDrag]);
+
   const handleRestartMatch = () => {
     sessionRef.current = createSoloMatch(Math.floor(Date.now() % 10000000) + 13);
     setActiveCombat(null);
@@ -733,6 +832,7 @@ export const GameView: React.FC<GameViewProps> = ({
           )}
 
           <ArenaCanvas
+            ref={canvasRef}
             mode={activeCombat ? 'combat' : 'planning'}
             friendlyUnits={viewingPlayer.board}
             constructChoice={viewingPlayer.constructChoice}
@@ -742,8 +842,20 @@ export const GameView: React.FC<GameViewProps> = ({
             combatPaused={combatPaused}
             simplifiedVfx={settings.simplifiedVfx}
             selectedUnitId={selectedUnitId}
-            selectedItemId={isViewingSelf && selectedItemIndex !== null ? humanInternal.itemsInventory[selectedItemIndex] ?? null : null}
+            selectedItemId={
+              isViewingSelf
+                ? pointerDrag?.kind === 'item' && pointerDrag.moved
+                  ? pointerDrag.itemId
+                  : selectedItemIndex !== null
+                    ? humanInternal.itemsInventory[selectedItemIndex] ?? null
+                    : null
+                : null
+            }
             selectedItemIndex={isViewingSelf ? selectedItemIndex : null}
+            externalDragKind={
+              pointerDrag?.moved ? (pointerDrag.kind === 'item' ? 'item' : 'unit') : null
+            }
+            externalDragPoint={pointerDrag?.moved ? { x: pointerDrag.x, y: pointerDrag.y } : null}
             allowDrag={isViewingSelf && !activeCombat && engine.phase === 'planning'}
             onHoverUnit={(info) => {
               if (!info) {
@@ -1000,25 +1112,59 @@ export const GameView: React.FC<GameViewProps> = ({
             ) : (
               humanInternal.itemsInventory.map((iid, idx) => {
                 const it = ITEM_BY_ID[iid];
+                const activeDragItemId =
+                  pointerDrag?.kind === 'item' && pointerDrag.moved
+                    ? pointerDrag.itemId
+                    : selectedItemIndex !== null && selectedItemIndex !== idx
+                      ? humanInternal.itemsInventory[selectedItemIndex]
+                      : null;
+                const trayCombine =
+                  activeDragItemId && isComponent(activeDragItemId) && isComponent(iid)
+                    ? combineComponents(activeDragItemId, iid)
+                    : null;
+                const isBeingDragged = pointerDrag?.kind === 'item' && pointerDrag.moved && pointerDrag.itemIndex === idx;
                 return (
                   <div
                     key={`${iid}_${idx}`}
-                    draggable={!activeCombat && engine.phase === 'planning'}
-                    onDragStart={(e) => {
-                      setHoverPayload(null);
-                      e.dataTransfer.setData('application/x-arena-item', String(idx));
+                    data-item-index={idx}
+                    onPointerDown={(e) => {
+                      if (e.button !== 0 || activeCombat || engine.phase !== 'planning') return;
+                      e.preventDefault();
+                      setPointerDrag({
+                        kind: 'item',
+                        itemIndex: idx,
+                        itemId: iid,
+                        startX: e.clientX,
+                        startY: e.clientY,
+                        x: e.clientX,
+                        y: e.clientY,
+                        moved: false,
+                      });
                     }}
-                    onMouseMove={(e) => setHoverPayload({ kind: 'item', itemId: iid, x: e.clientX, y: e.clientY })}
+                    onMouseMove={(e) => {
+                      if (!pointerDrag) setHoverPayload({ kind: 'item', itemId: iid, x: e.clientX, y: e.clientY });
+                    }}
                     onMouseLeave={() => setHoverPayload(null)}
-                    onClick={() => setSelectedItemIndex(selectedItemIndex === idx ? null : idx)}
-                    className={`item-chip ${selectedItemIndex === idx ? 'selected' : ''}`}
-                    style={{ borderColor: it?.color ?? '#94a3b8' }}
+                    className={`item-chip ${selectedItemIndex === idx || Boolean(trayCombine) ? 'selected' : ''}`}
+                    style={{
+                      borderColor: trayCombine ? '#34d399' : it?.color ?? '#94a3b8',
+                      opacity: isBeingDragged ? 0.35 : 1,
+                      touchAction: 'none',
+                    }}
                   >
                     <span style={{ color: it?.color ?? '#f8fafc', fontWeight: 800, lineHeight: 1.1 }}>
                       {(it?.name ?? iid).slice(0, 4)}
                     </span>
-                    <span style={{ fontSize: 9, color: 'var(--text-dim)' }}>
-                      {it?.kind === 'component' ? '散件' : it?.kind === 'emblem' ? '纹章' : it?.kind === 'consumable' ? '消耗' : '成装'}
+                    <span style={{ fontSize: 9, color: trayCombine ? '#34d399' : 'var(--text-dim)', fontWeight: trayCombine ? 800 : 400 }}>
+                      {trayCombine
+                        ? `→${trayCombine.name.slice(0, 3)}`
+                        : it?.kind === 'component'
+                          ? '散件'
+                          : it?.kind === 'emblem'
+                            ? '纹章'
+                            : it?.kind === 'consumable'
+                              ? '消耗'
+                              : '成装'}
                     </span>
                   </div>
                 );
@@ -1030,38 +1176,43 @@ export const GameView: React.FC<GameViewProps> = ({
             {Array.from({ length: SEASON1_RULES.board.benchSize }, (_, slot) => {
               const unit = humanInternal.bench.find((u) => u.benchSlot === slot);
               const def = unit ? CHAMPION_BY_ID[unit.championId] : null;
-              const combineHint = unit ? getCombinePreview(selectedItemIndex, unit) : null;
+              const activeItemIdx = pointerDrag?.kind === 'item' && pointerDrag.moved ? pointerDrag.itemIndex : selectedItemIndex;
+              const combineHint = unit ? getCombinePreview(activeItemIdx, unit) : null;
+              const isDraggingThisBench = pointerDrag?.kind === 'bench_unit' && pointerDrag.moved && unit && pointerDrag.unitId === unit.instanceId;
               return (
                 <div
                   key={slot}
                   data-bench-slot={slot}
-                  className={`bench-slot ${unit ? 'occupied' : ''} ${unit && selectedUnitId === unit.instanceId ? 'selected' : ''}`}
-                  style={{ borderColor: def ? COST_COLORS[def.cost] : undefined }}
-                  draggable={Boolean(unit) && !activeCombat && engine.phase === 'planning'}
-                  onDragStart={(e) => {
-                    setHoverPayload(null);
-                    if (unit) e.dataTransfer.setData('application/x-arena-unit', unit.instanceId);
+                  data-bench-unit-id={unit?.instanceId}
+                  className={`bench-slot ${unit ? 'occupied' : ''} ${unit && (selectedUnitId === unit.instanceId || (pointerDrag?.kind === 'item' && pointerDrag.moved)) ? 'selected' : ''}`}
+                  style={{
+                    borderColor: combineHint ? '#34d399' : def ? COST_COLORS[def.cost] : undefined,
+                    opacity: isDraggingThisBench ? 0.35 : 1,
+                    touchAction: 'none',
+                  }}
+                  onPointerDown={(e) => {
+                    if (e.button !== 0 || !unit || activeCombat || engine.phase !== 'planning') return;
+                    if (selectedItemIndex !== null) return; // let click equip the selected item!
+                    e.preventDefault();
+                    setPointerDrag({
+                      kind: 'bench_unit',
+                      unitId: unit.instanceId,
+                      championId: unit.championId,
+                      star: unit.star,
+                      startX: e.clientX,
+                      startY: e.clientY,
+                      x: e.clientX,
+                      y: e.clientY,
+                      moved: false,
+                    });
                   }}
                   onMouseMove={(e) => {
-                    if (unit) {
+                    if (unit && !pointerDrag) {
                       const heldItemId = selectedItemIndex !== null ? humanInternal.itemsInventory[selectedItemIndex] ?? null : null;
                       setHoverPayload({ kind: 'unit', unit, team: 0, isOwn: true, heldItemId, x: e.clientX, y: e.clientY });
                     }
                   }}
                   onMouseLeave={() => setHoverPayload(null)}
-                  onDragOver={(e) => e.preventDefault()}
-                  onDrop={(e) => {
-                    e.preventDefault();
-                    const itemIdxStr = e.dataTransfer.getData('application/x-arena-item');
-                    if (itemIdxStr !== '' && unit) {
-                      handleEquipOrConsume(Number(itemIdxStr), unit.instanceId);
-                      return;
-                    }
-                    const dragUid = e.dataTransfer.getData('application/x-arena-unit');
-                    if (dragUid) {
-                      dispatchAction({ type: 'MOVE_TO_BENCH', instanceId: dragUid, benchSlot: slot });
-                    }
-                  }}
                   onContextMenu={(e) => {
                     e.preventDefault();
                     if (unit) {
@@ -1333,6 +1484,98 @@ export const GameView: React.FC<GameViewProps> = ({
           </div>
         </div>
       )}
+      {/* Silky floating cursor ghost for custom Pointer Drag (Items + Bench Units) */}
+      {pointerDrag?.moved && (
+        <div
+          style={{
+            position: 'fixed',
+            left: pointerDrag.x,
+            top: pointerDrag.y,
+            transform: 'translate(-50%, -50%)',
+            pointerEvents: 'none',
+            zIndex: 120,
+          }}
+        >
+          {pointerDrag.kind === 'item' ? (
+            (() => {
+              const it = ITEM_BY_ID[pointerDrag.itemId];
+              let previewText: string | null = null;
+              const els = document.elementsFromPoint(pointerDrag.x, pointerDrag.y);
+              for (const el of els) {
+                const oi = el.getAttribute('data-item-index');
+                if (oi !== null && Number(oi) !== pointerDrag.itemIndex) {
+                  const otherId = humanInternal.itemsInventory[Number(oi)];
+                  if (otherId && isComponent(pointerDrag.itemId) && isComponent(otherId)) {
+                    const crafted = combineComponents(pointerDrag.itemId, otherId);
+                    if (crafted) previewText = `松手合成：${crafted.name}`;
+                  }
+                  break;
+                }
+                const buid = el.getAttribute('data-bench-unit-id');
+                if (buid) {
+                  const bu = humanInternal.bench.find((u) => u.instanceId === buid);
+                  if (bu) {
+                    const existingComp = isComponent(pointerDrag.itemId) ? bu.items.find((x) => isComponent(x)) : undefined;
+                    const crafted = existingComp ? combineComponents(existingComp, pointerDrag.itemId) : null;
+                    previewText = crafted
+                      ? `合成→${crafted.name}`
+                      : `穿戴给 ${CHAMPION_BY_ID[bu.championId]?.name ?? ''}`;
+                  }
+                  break;
+                }
+              }
+              if (!previewText) {
+                const hit = canvasRef.current?.hitTestClientPoint(pointerDrag.x, pointerDrag.y);
+                if (hit?.friendlyUnit) {
+                  const fu = hit.friendlyUnit;
+                  const existingComp = isComponent(pointerDrag.itemId) ? fu.items.find((x) => isComponent(x)) : undefined;
+                  const crafted = existingComp ? combineComponents(existingComp, pointerDrag.itemId) : null;
+                  previewText = crafted
+                    ? `合成→${crafted.name}`
+                    : `穿戴给 ${CHAMPION_BY_ID[fu.championId]?.name ?? ''}`;
+                }
+              }
+              return (
+                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
+                  <div
+                    className="item-chip selected"
+                    style={{
+                      borderColor: it?.color ?? '#fde047',
+                      boxShadow: '0 8px 24px rgba(0,0,0,0.75)',
+                      transform: 'scale(1.12)',
+                    }}
+                  >
+                    <span style={{ color: it?.color ?? '#f8fafc', fontWeight: 800 }}>
+                      {(it?.name ?? pointerDrag.itemId).slice(0, 4)}
+                    </span>
+                  </div>
+                  {previewText && (
+                    <div
+                      style={{
+                        padding: '3px 8px',
+                        borderRadius: 6,
+                        background: 'rgba(16, 185, 129, 0.96)',
+                        color: '#05080f',
+                        fontSize: 11,
+                        fontWeight: 900,
+                        whiteSpace: 'nowrap',
+                        boxShadow: '0 4px 12px rgba(0,0,0,0.6)',
+                      }}
+                    >
+                      {previewText}
+                    </div>
+                  )}
+                </div>
+              );
+            })()
+          ) : (
+            <div style={{ filter: 'drop-shadow(0 8px 18px rgba(0,0,0,0.75))', transform: 'scale(1.12)' }}>
+              <ChampionArt championId={pointerDrag.championId} size={46} star={pointerDrag.star} />
+            </div>
+          )}
+        </div>
+      )}
+
       <FloatingTooltip payload={hoverPayload} />
     </div>
   );

@@ -202,6 +202,39 @@ export function equipItemToUnit(
 }
 
 /**
+ * Combine two base components directly inside `player.itemsInventory` into their crafted item.
+ */
+export function combineInventoryItems(
+  player: PlayerStateInternal,
+  itemIndexA: number,
+  itemIndexB: number
+): { ok: boolean; reason?: string; craftedId?: string; craftedName?: string } {
+  if (
+    itemIndexA === itemIndexB ||
+    itemIndexA < 0 ||
+    itemIndexB < 0 ||
+    itemIndexA >= player.itemsInventory.length ||
+    itemIndexB >= player.itemsInventory.length
+  ) {
+    return { ok: false, reason: '无效装备合成索引' };
+  }
+  const idA = player.itemsInventory[itemIndexA];
+  const idB = player.itemsInventory[itemIndexB];
+  if (!isComponent(idA) || !isComponent(idB)) {
+    return { ok: false, reason: '只有两件基础散件才能合成成装' };
+  }
+  const crafted = combineComponents(idA, idB);
+  if (!crafted) return { ok: false, reason: '未找到对应合成配方' };
+
+  const hi = Math.max(itemIndexA, itemIndexB);
+  const lo = Math.min(itemIndexA, itemIndexB);
+  player.itemsInventory.splice(hi, 1);
+  player.itemsInventory.splice(lo, 1);
+  player.itemsInventory.splice(lo, 0, crafted.id);
+  return { ok: true, craftedId: crafted.id, craftedName: crafted.name };
+}
+
+/**
  * Use `item_remover` (return all equipped items to inventory) or `item_reforger` (unequip + reroll each item of same kind).
  */
 export function useConsumableOnUnit(

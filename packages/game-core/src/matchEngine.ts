@@ -31,6 +31,7 @@ import {
   SharedChampionPool,
   accumulateMerchantCargo,
   addXpAndLevelUp,
+  combineInventoryItems,
   computeExpectedInterest,
   equipItemToUnit,
   findFreeBenchSlot,
@@ -700,6 +701,15 @@ export class MatchEngine {
 
       case 'EQUIP_ITEM': {
         return equipItemToUnit(p, action.itemIndex, action.targetInstanceId);
+      }
+
+      case 'COMBINE_ITEMS': {
+        const res = combineInventoryItems(p, action.itemIndexA, action.itemIndexB);
+        return {
+          ok: res.ok,
+          reason: res.reason,
+          events: res.craftedName ? [`合成成装：${res.craftedName}`] : undefined,
+        };
       }
 
       case 'USE_CONSUMABLE': {

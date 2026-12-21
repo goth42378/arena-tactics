@@ -490,6 +490,7 @@ export type PlayerAction =
   | { type: 'MOVE_TO_BENCH'; instanceId: string; benchSlot?: number }
   | { type: 'SWAP_UNITS'; instanceIdA: string; instanceIdB: string }
   | { type: 'EQUIP_ITEM'; itemIndex: number; targetInstanceId: string }
+  | { type: 'COMBINE_ITEMS'; itemIndexA: number; itemIndexB: number }
   | { type: 'USE_CONSUMABLE'; itemIndex: number; targetInstanceId: string }
   | { type: 'CHOOSE_AUGMENT'; augmentId: string }
   | { type: 'SUBMIT_AUCTION_BID'; lotIndex: number | null; amount: number }

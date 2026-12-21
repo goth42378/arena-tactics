@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import type {
   CombatResult,
   CombatUnitSnapshot,
@@ -8,6 +8,14 @@ import type {
 } from '@arena/shared';
 import { CHAMPION_BY_ID, ITEM_BY_ID, MECHANICAL_CONSTRUCTS, combineComponents, isComponent } from '@arena/content';
 import { COST_COLORS } from '../state/settings';
+
+export interface ArenaCanvasHandle {
+  hitTestClientPoint: (clientX: number, clientY: number) => {
+    inside: boolean;
+    hex: { row: number; col: number } | null;
+    friendlyUnit: UnitInstance | null;
+  };
+}
 
 export interface ArenaCanvasProps {
   mode: 'planning' | 'combat' | 'sandbox';
@@ -22,6 +30,8 @@ export interface ArenaCanvasProps {
   selectedUnitId?: string | null;
   selectedItemId?: string | null;
   selectedItemIndex?: number | null;
+  externalDragKind?: 'unit' | 'item' | null;
+  externalDragPoint?: { x: number; y: number } | null;
   allowDrag?: boolean;
   onSelectUnit?: (unit: UnitInstance | null, team: 0 | 1) => void;
   onHoverUnit?: (info: { unit: UnitInstance; team: 0 | 1; clientX: number; clientY: number } | null) => void;
@@ -491,7 +501,7 @@ interface ActiveVfx {
   isCrit?: boolean;
 }
 
-export const ArenaCanvas: React.FC<ArenaCanvasProps> = (props) => {
+export const ArenaCanvas = forwardRef<ArenaCanvasHandle, ArenaCanvasProps>((props, ref) => {
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const propsRef = useRef(props);
@@ -519,6 +529,34 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = (props) => {
   const overtimeRef = useRef(false);
   const completedSentRef = useRef(false);
   const lastCombatHashRef = useRef<string | null>(null);
+
+  // Expose pixel-accurate hit testing for custom pointer-drag of items and bench units!
+  useImperativeHandle(ref, () => ({
+    hitTestClientPoint: (clientX: number, clientY: number) => {
+      const rect = wrapRef.current?.getBoundingClientRect();
+      if (!rect) return { inside: false, hex: null, friendlyUnit: null };
+      const px = clientX - rect.left;
+      const py = clientY - rect.top;
+      const inside = px >= 0 && px <= rect.width && py >= 0 && py <= rect.height;
+      if (!inside) return { inside: false, hex: null, friendlyUnit: null };
+
+      const layout = computeLayout(rect.width, rect.height);
+      const hex = pixelToNearestHex(layout, px, py);
+
+      // Generous snap radius (1.35 * radius) to nearest friendly unit so item drops NEVER miss by a few pixels!
+      let bestUnit: UnitInstance | null = null;
+      let bestD2 = (layout.radius * 1.35) ** 2;
+      for (const fu of propsRef.current.friendlyUnits) {
+        const c = hexCenter(layout, 4 + fu.row, fu.col);
+        const d2 = (px - c.x) ** 2 + (py - c.y) ** 2;
+        if (d2 < bestD2) {
+          bestD2 = d2;
+          bestUnit = fu;
+        }
+      }
+      return { inside: true, hex, friendlyUnit: bestUnit };
+    },
+  }));
 
   // Observe wrapper resize cleanly
   useEffect(() => {
@@ -816,11 +854,19 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = (props) => {
           }
 
           // 2. Render 8x7 Hex Board
-          const hover = hoverHexRef.current;
+          let hover = hoverHexRef.current;
+          if (p.externalDragPoint && wrap) {
+            const rExt = wrap.getBoundingClientRect();
+            const ex = p.externalDragPoint.x - rExt.left;
+            const ey = p.externalDragPoint.y - rExt.top;
+            if (ex >= 0 && ex <= rExt.width && ey >= 0 && ey <= rExt.height) {
+              hover = pixelToNearestHex(layout, ex, ey);
+            }
+          }
           const highlightBottomHexes =
             p.mode === 'planning' &&
             Boolean(p.allowDrag) &&
-            (Boolean(p.selectedUnitId) || Boolean(dragRef.current?.moved));
+            (Boolean(p.selectedUnitId) || Boolean(dragRef.current?.moved) || p.externalDragKind === 'unit');
 
           for (let r = 0; r < ROWS; r++) {
             for (let c = 0; c < COLS; c++) {
@@ -947,7 +993,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = (props) => {
             // Friendly units (bottom 4 rows); draw dragged unit last on top
             const drag = dragRef.current;
             const heldItemId = p.selectedItemId ?? null;
-            const holdingItem = p.selectedItemIndex !== null && p.selectedItemIndex !== undefined;
+            const holdingItem =
+              (p.selectedItemIndex !== null && p.selectedItemIndex !== undefined) || p.externalDragKind === 'item';
 
             const ordered = [...p.friendlyUnits].sort((a, b) =>
               drag?.instanceId === a.instanceId ? 1 : drag?.instanceId === b.instanceId ? -1 : 0
@@ -1299,4 +1346,4 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = (props) => {
       />
     </div>
   );
-};
+});
