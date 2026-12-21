@@ -1,3 +1,4 @@
+import {checkBot} from './contract.mjs'
 // Run in the entrant's own private environment. stdin/stdout are reserved for the referee.
 import {readSync, writeSync} from 'node:fs'
 import {pathToFileURL} from 'node:url'
@@ -22,6 +23,7 @@ function send(x) {
   for (let n=0;n<buf.length;) n+=writeSync(1,buf,n,buf.length-n)
 }
 export async function serve(bot) {
+  checkBot(bot)
   for (;;) {
     let msg=read()
     const obs=msg.obs
