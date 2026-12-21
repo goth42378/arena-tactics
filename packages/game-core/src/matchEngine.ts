@@ -32,6 +32,7 @@ import {
   accumulateMerchantCargo,
   addXpAndLevelUp,
   combineInventoryItems,
+  computeAuctionVouchers,
   computeExpectedInterest,
   equipItemToUnit,
   findFreeBenchSlot,
@@ -102,6 +103,7 @@ export interface MatchSnapshot {
   phase: MatchPhase;
   players: PlayerStateInternal[];
   auctionLots: AuctionLot[] | null;
+  auctionVouchers: Record<string, number> | null;
   lastAuctionResult: AuctionResult | null;
   lastCombatPairings: CombatPairingRecord[];
   stateHash: string;
@@ -127,6 +129,7 @@ export class MatchEngine {
   roundIndex = 1;
   phase: MatchPhase = 'planning';
   auctionLots: AuctionLot[] | null = null;
+  auctionVouchers: Record<string, number> | null = null;
   private pendingAuctionBids = new Map<string, AuctionBid>();
   lastAuctionResult: AuctionResult | null = null;
   lastCombatPairings: CombatPairingRecord[] = [];
@@ -374,6 +377,7 @@ export class MatchEngine {
       },
       opponents,
       auctionLots: this.auctionLots ? deepClone(this.auctionLots) : null,
+      auctionVouchers: this.auctionVouchers ? { ...this.auctionVouchers } : null,
       lastAuctionResult: this.lastAuctionResult ? deepClone(this.lastAuctionResult) : null,
       visiblePoolCounts,
     };
@@ -391,6 +395,7 @@ export class MatchEngine {
       phase: this.phase,
       players: deepClone(this.players),
       auctionLots: this.auctionLots ? deepClone(this.auctionLots) : null,
+      auctionVouchers: this.auctionVouchers ? { ...this.auctionVouchers } : null,
       lastAuctionResult: this.lastAuctionResult ? deepClone(this.lastAuctionResult) : null,
       lastCombatPairings: this.lastCombatPairings,
       stateHash: this.computeStateHash(),
@@ -737,8 +742,10 @@ export class MatchEngine {
             return { ok: false, reason: '无效拍品编号' };
           }
           const amt = Math.floor(action.amount);
-          if (amt < 0 || amt > p.gold) {
-            return { ok: false, reason: `出价超出可用金币 (0..${p.gold})` };
+          const voucher = this.auctionVouchers?.[p.playerId] ?? 0;
+          const maxBudget = p.gold + voucher;
+          if (amt < 0 || amt > maxBudget) {
+            return { ok: false, reason: `出价超出可用预算 (0..${maxBudget}g，含抵扣券 ${voucher}g)` };
           }
           this.pendingAuctionBids.set(p.playerId, { playerId: p.playerId, lotIndex: amt > 0 ? action.lotIndex : null, amount: amt });
         } else {
@@ -831,6 +838,7 @@ export class MatchEngine {
       lots: this.auctionLots,
       players: this.players,
       bids,
+      vouchersByPlayer: this.auctionVouchers ?? undefined,
       pool: this.pool,
       rng: this.rng,
       createUnitId: this.createUnitId,
@@ -839,6 +847,7 @@ export class MatchEngine {
     this.lastAuctionResult = result;
     this.auctionHistory.push(result);
     this.auctionLots = null;
+    this.auctionVouchers = null;
     this.pendingAuctionBids.clear();
 
     for (const p of this.getAlivePlayers()) {
@@ -1185,6 +1194,7 @@ export class MatchEngine {
 
     if (nextType === 'auction') {
       this.auctionLots = generateAuctionLots(this.stage, this.pool, this.rng);
+      this.auctionVouchers = computeAuctionVouchers(this.players, this.rng);
       this.pendingAuctionBids.clear();
       this.phase = 'auction';
     } else if (

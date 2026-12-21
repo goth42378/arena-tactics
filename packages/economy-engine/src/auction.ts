@@ -256,26 +256,68 @@ export interface AuctionResolveContext {
   lots: AuctionLot[];
   players: PlayerStateInternal[];
   bids: AuctionBid[];
+  vouchersByPlayer?: Record<string, number>;
   pool: SharedChampionPool;
   rng: SeededRng;
   createUnitId: () => string;
 }
 
 /**
- * Authoritative Sealed-Bid Second-Price Auction Resolver (Section 10):
+ * Compute one-time, non-cashable Comeback Auction Vouchers strictly from alive players' current HP.
+ *  - 5+ alive: bottom-3 HP players receive +4g / +3g / +2g vouchers (auction-only).
+ *  - 4 alive: bottom-2 HP players receive +3g / +2g.
+ *  - 3 alive: lowest HP player receives +2g.
+ *  - 2 alive: lower HP finalist receives +2g if trailing by >=10 HP.
+ */
+export function computeAuctionVouchers(players: readonly PlayerStateInternal[], rng?: SeededRng): Record<string, number> {
+  const vouchers: Record<string, number> = {};
+  const alive = players.filter((p) => p.alive);
+  for (const p of alive) vouchers[p.playerId] = 0;
+
+  if (alive.length <= 1) return vouchers;
+
+  // Shuffle first when RNG provided so exact (hp, lossStreak, gold) ties have 100% seat symmetry!
+  const baseOrder = rng ? rng.shuffle(alive) : [...alive];
+  const rankedLowHp = baseOrder.sort((a, b) => {
+    if (a.hp !== b.hp) return a.hp - b.hp;
+    if (b.lossStreak !== a.lossStreak) return b.lossStreak - a.lossStreak;
+    return a.gold - b.gold;
+  });
+
+  if (alive.length >= 5) {
+    vouchers[rankedLowHp[0].playerId] = 4;
+    vouchers[rankedLowHp[1].playerId] = 3;
+    vouchers[rankedLowHp[2].playerId] = 2;
+  } else if (alive.length === 4) {
+    vouchers[rankedLowHp[0].playerId] = 3;
+    vouchers[rankedLowHp[1].playerId] = 2;
+  } else if (alive.length === 3) {
+    vouchers[rankedLowHp[0].playerId] = 2;
+  } else if (alive.length === 2) {
+    if (rankedLowHp[1].hp - rankedLowHp[0].hp >= 10) {
+      vouchers[rankedLowHp[0].playerId] = 2;
+    }
+  }
+
+  return vouchers;
+}
+
+/**
+ * Authoritative Sealed-Bid Second-Price Auction Resolver with HP Comeback Mechanics:
  *  - Each alive player bids on at most 1 lot (or passes with lotIndex = null, amount = 0).
- *  - Valid bids satisfy reservePrice <= amount <= player.gold.
+ *  - Max legal bid = player.gold + one-time comeback auction voucher.
+ *  - Valid bids satisfy reservePrice <= amount <= player.gold + voucher.
  *  - Unique highest bidder pays min(highestBid, max(reservePrice, secondHighestBid + 1)).
  *  - Sole valid bidder pays reservePrice.
- *  - Ties at highest bid break deterministically via seeded RNG; winner pays their bid (highestBid).
- *  - Zero valid bids => unsold pass.
- *  - Champion lots draw from SharedChampionPool with strict copy conservation.
+ *  - Ties at highest bid break by LOWER HP first! Only equal-HP ties break via seeded RNG; winner pays winning bid.
+ *  - Settlement consumes comeback voucher FIRST, then deducts remaining cashPaid from player.gold (unused voucher expires).
  */
 export function resolveSealedBidAuction(ctx: AuctionResolveContext): AuctionResult {
   const { stage, roundKey, lots, players, bids, pool, rng, createUnitId } = ctx;
   const playerMap = new Map(players.map((p) => [p.playerId, p]));
+  const vouchersByPlayer = ctx.vouchersByPlayer ? { ...ctx.vouchersByPlayer } : computeAuctionVouchers(players);
 
-  // Sanitize bids (one bid per alive player, bounded by current gold)
+  // Sanitize bids (one bid per alive player, bounded by current gold + comeback voucher)
   const sanitizedByPlayer = new Map<string, AuctionBid>();
   for (const p of players) {
     if (!p.alive) continue;
@@ -288,7 +330,8 @@ export function resolveSealedBidAuction(ctx: AuctionResolveContext): AuctionResu
       sanitizedByPlayer.set(p.playerId, { playerId: p.playerId, lotIndex: null, amount: 0 });
       continue;
     }
-    const clampedAmt = Math.max(0, Math.min(Math.floor(b.amount), p.gold));
+    const maxBudget = p.gold + (vouchersByPlayer[p.playerId] ?? 0);
+    const clampedAmt = Math.max(0, Math.min(Math.floor(b.amount), maxBudget));
     sanitizedByPlayer.set(p.playerId, {
       playerId: p.playerId,
       lotIndex: clampedAmt > 0 ? b.lotIndex : null,
@@ -310,12 +353,16 @@ export function resolveSealedBidAuction(ctx: AuctionResolveContext): AuctionResu
   for (const lot of lots) {
     const lotBids = [...sanitizedByPlayer.values()]
       .filter((b) => b.lotIndex === lot.lotIndex && b.amount >= lot.reservePrice)
-      .map((b) => ({
-        playerId: b.playerId,
-        playerName: playerMap.get(b.playerId)?.name ?? b.playerId,
-        amount: b.amount,
-      }))
-      .sort((a, b) => b.amount - a.amount || a.playerId.localeCompare(b.playerId));
+      .map((b) => {
+        const pl = playerMap.get(b.playerId)!;
+        return {
+          playerId: b.playerId,
+          playerName: pl.name,
+          amount: b.amount,
+          hp: pl.hp,
+        };
+      })
+      .sort((a, b) => b.amount - a.amount || a.hp - b.hp || a.playerId.localeCompare(b.playerId));
 
     if (lotBids.length === 0) {
       resolutions.push({
@@ -325,8 +372,11 @@ export function resolveSealedBidAuction(ctx: AuctionResolveContext): AuctionResu
         winnerName: null,
         winningBid: 0,
         paidPrice: 0,
+        voucherUsed: 0,
+        cashPaid: 0,
         secondHighestBid: 0,
         tiedWinnerCount: 0,
+        tieBreakReason: 'none',
         unsold: true,
         bids: [],
       });
@@ -335,7 +385,22 @@ export function resolveSealedBidAuction(ctx: AuctionResolveContext): AuctionResu
 
     const highestBid = lotBids[0].amount;
     const tiedTop = lotBids.filter((b) => b.amount === highestBid);
-    const winnerEntry = tiedTop.length === 1 ? tiedTop[0] : rng.pick(tiedTop);
+    let winnerEntry = tiedTop[0];
+    let tieBreakReason: 'none' | 'lower_hp' | 'random' = 'none';
+
+    if (tiedTop.length > 1) {
+      // Lower HP wins tied highest bids!
+      const minHp = Math.min(...tiedTop.map((t) => t.hp));
+      const lowestHpTied = tiedTop.filter((t) => t.hp === minHp);
+      if (lowestHpTied.length === 1) {
+        winnerEntry = lowestHpTied[0];
+        tieBreakReason = 'lower_hp';
+      } else {
+        winnerEntry = rng.pick(lowestHpTied);
+        tieBreakReason = 'random';
+      }
+    }
+
     const others = lotBids.filter((b) => b.playerId !== winnerEntry.playerId);
     const secondHighestBid = others.length > 0 ? others[0].amount : 0;
 
@@ -349,15 +414,26 @@ export function resolveSealedBidAuction(ctx: AuctionResolveContext): AuctionResu
     }
 
     const winner = playerMap.get(winnerEntry.playerId)!;
-    // Apply aug_auction_patron rebate (-2g, min 1g)
-    let finalPaid = rawPaid;
+    // Apply aug_auction_patron rebate (-2g, min 1g before comeback voucher)
+    let effectivePrice = rawPaid;
     if (winner.augments.includes('aug_auction_patron')) {
-      finalPaid = Math.max(1, rawPaid - 2);
+      effectivePrice = Math.max(1, rawPaid - 2);
     }
-    finalPaid = Math.min(finalPaid, winner.gold);
 
-    recordGoldDelta(winner, roundKey, -finalPaid, 'auction_win', `${lot.name} (bid=${highestBid}, 2nd=${secondHighestBid})`);
-    winner.totalAuctionSpent += finalPaid;
+    const voucherAvail = vouchersByPlayer[winner.playerId] ?? 0;
+    const voucherUsed = Math.min(voucherAvail, effectivePrice);
+    const cashPaid = Math.min(winner.gold, Math.max(0, effectivePrice - voucherUsed));
+
+    if (cashPaid > 0) {
+      recordGoldDelta(
+        winner,
+        roundKey,
+        -cashPaid,
+        'auction_win',
+        `${lot.name} (bid=${highestBid}, 2nd=${secondHighestBid}, voucher=-${voucherUsed}g)`
+      );
+    }
+    winner.totalAuctionSpent += cashPaid;
     winner.auctionWins += 1;
 
     // Deliver lot prize cleanly
@@ -369,9 +445,12 @@ export function resolveSealedBidAuction(ctx: AuctionResolveContext): AuctionResu
       winnerId: winner.playerId,
       winnerName: winner.name,
       winningBid: highestBid,
-      paidPrice: finalPaid,
+      paidPrice: effectivePrice,
+      voucherUsed,
+      cashPaid,
       secondHighestBid,
       tiedWinnerCount: tiedTop.length,
+      tieBreakReason,
       unsold: false,
       bids: lotBids,
     });
@@ -380,6 +459,7 @@ export function resolveSealedBidAuction(ctx: AuctionResolveContext): AuctionResu
   return {
     roundKey,
     stage,
+    vouchersByPlayer,
     lots: resolutions,
     allBids,
   };

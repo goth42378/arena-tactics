@@ -543,13 +543,15 @@ export function computeAuctionBidByProfile(
   rng?: { next: () => number }
 ): { lotIndex: number | null; amount: number } {
   const lots = obs.auctionLots;
-  if (!lots || lots.length === 0 || obs.self.gold <= 0) return { lotIndex: null, amount: 0 };
+  const voucher = obs.auctionVouchers?.[obs.self.playerId] ?? 0;
+  const totalBudget = obs.self.gold + voucher;
+  if (!lots || lots.length === 0 || totalBudget <= 0) return { lotIndex: null, amount: 0 };
 
   let bestLotIndex: number | null = null;
   let bestValue = 0;
 
   for (const lot of lots) {
-    if (obs.self.gold < lot.reservePrice) continue;
+    if (totalBudget < lot.reservePrice) continue;
     let value = lot.reservePrice;
     if (lot.kind === 'component') {
       value = 5.2 + (obs.self.itemsInventory.some((id) => isComponent(id)) ? 3.5 : 1.8) + profile.lowCostThreeStarBias * 2.5;
@@ -582,18 +584,21 @@ export function computeAuctionBidByProfile(
   if (bestLotIndex === null) return { lotIndex: null, amount: 0 };
   const chosenLot = lots[bestLotIndex];
 
-  // Respect interest threshold for conservative bots, or use rival gold estimation for Auction Master!
-  let rawBid = Math.round(bestValue * profile.auctionAggression);
+  // Respect interest threshold for conservative bots, or use rival budget estimation for Auction Master!
+  // Comeback voucher directly adds free bidding power (use-it-or-lose-it!).
+  let rawBid = Math.round(bestValue * profile.auctionAggression) + voucher;
 
   if (profile.saveForAuction) {
-    // Public opponent gold inspection (strictly public info!)
-    const rivalGolds = obs.opponents.filter((o) => o.alive).map((o) => o.gold);
-    const maxRivalGold = rivalGolds.length > 0 ? Math.max(...rivalGolds) : 10;
-    const competitiveTarget = Math.min(rawBid + 2, Math.max(chosenLot.reservePrice + 1, Math.floor(maxRivalGold * 0.28)));
+    // Public opponent gold + voucher inspection (strictly public info!)
+    const rivalBudgets = obs.opponents
+      .filter((o) => o.alive)
+      .map((o) => o.gold + (obs.auctionVouchers?.[o.playerId] ?? 0));
+    const maxRivalBudget = rivalBudgets.length > 0 ? Math.max(...rivalBudgets) : 10;
+    const competitiveTarget = Math.min(rawBid + 2, Math.max(chosenLot.reservePrice + 1, Math.floor(maxRivalBudget * 0.28) + voucher));
     rawBid = Math.max(rawBid, competitiveTarget);
   } else if (profile.interestFloor >= 50 && obs.self.hp > 50) {
-    // Econ Keeper still bids competitively on high-value deals while guarding core interest bank
-    const surplus = Math.max(0, obs.self.gold - 40);
+    // Econ Keeper guards core interest cash while still spending full comeback voucher!
+    const surplus = Math.max(0, obs.self.gold - 40) + voucher;
     rawBid = Math.min(rawBid, Math.max(chosenLot.reservePrice + 1, surplus));
   }
 
@@ -601,7 +606,7 @@ export function computeAuctionBidByProfile(
     rawBid += 2; // Rebate makes bidding 2g cheaper!
   }
 
-  const finalBid = Math.min(obs.self.gold, Math.max(chosenLot.reservePrice, rawBid));
+  const finalBid = Math.min(totalBudget, Math.max(chosenLot.reservePrice, rawBid));
   if (finalBid < chosenLot.reservePrice) return { lotIndex: null, amount: 0 };
   return { lotIndex: bestLotIndex, amount: finalBid };
 }

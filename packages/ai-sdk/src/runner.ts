@@ -70,12 +70,14 @@ export function executeBotAuctionBid(
   const obs = engine.getObservation(playerId);
   if (!obs.auctionLots || obs.auctionLots.length === 0) return;
 
+  const voucher = obs.auctionVouchers?.[playerId] ?? 0;
+  const maxBudget = obs.self.gold + voucher;
   const t0 = performance.now();
   let bid: { lotIndex: number | null; amount: number } = { lotIndex: null, amount: 0 };
   try {
     const raw = bot.chooseAuctionBid(obs, rng);
     if (raw.lotIndex !== null && raw.lotIndex >= 0 && raw.lotIndex < obs.auctionLots.length) {
-      const amt = Math.max(0, Math.min(Math.floor(raw.amount), obs.self.gold));
+      const amt = Math.max(0, Math.min(Math.floor(raw.amount), maxBudget));
       bid = { lotIndex: amt > 0 ? raw.lotIndex : null, amount: amt };
     }
   } catch {

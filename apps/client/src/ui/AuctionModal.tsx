@@ -5,7 +5,10 @@ import { ITEM_BY_ID } from '@arena/content';
 interface AuctionModalProps {
   roundKey: string;
   lots: AuctionLot[] | null;
+  playerId: string;
   playerGold: number;
+  playerVoucher: number;
+  vouchersByPlayer: Record<string, number> | null;
   maxInterest: number;
   opponents: PublicPlayerInfo[];
   revealResult: AuctionResult | null;
@@ -24,25 +27,30 @@ export const AuctionModal: React.FC<AuctionModalProps> = ({
   roundKey,
   lots,
   playerGold,
+  playerVoucher,
+  vouchersByPlayer,
   maxInterest,
   opponents,
   revealResult,
   onSubmitBid,
   onCloseReveal,
 }) => {
+  const maxBudget = playerGold + playerVoucher;
   const [selectedLot, setSelectedLot] = useState<number>(0);
   const [bidAmount, setBidAmount] = useState<number>(() => {
     const firstReserve = lots?.[0]?.reservePrice ?? 2;
-    return Math.min(playerGold, firstReserve);
+    return Math.min(maxBudget, Math.max(firstReserve, playerVoucher));
   });
 
   const activeLot = lots?.[selectedLot];
+  const estVoucherUsed = Math.min(playerVoucher, bidAmount);
+  const estCashCost = Math.max(0, bidAmount - estVoucherUsed);
   const curInterest = Math.min(maxInterest, Math.floor(playerGold / 10));
-  const afterGold = Math.max(0, playerGold - bidAmount);
+  const afterGold = Math.max(0, playerGold - estCashCost);
   const afterInterest = Math.min(maxInterest, Math.floor(afterGold / 10));
 
   const rivalSummary = useMemo(
-    () => opponents.filter((o) => o.alive).sort((a, b) => b.gold - a.gold),
+    () => opponents.filter((o) => o.alive).sort((a, b) => a.hp - b.hp),
     [opponents]
   );
 
@@ -50,7 +58,7 @@ export const AuctionModal: React.FC<AuctionModalProps> = ({
   if (revealResult) {
     return (
       <div className="modal-backdrop">
-        <div className="modal-card" style={{ maxWidth: 860 }}>
+        <div className="modal-card" style={{ maxWidth: 880 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
             <div>
               <span className="phase-badge auction">公共拍卖结算 · {revealResult.roundKey}</span>
@@ -80,18 +88,29 @@ export const AuctionModal: React.FC<AuctionModalProps> = ({
                     <>
                       <div style={{ color: 'var(--gold-bright)', fontWeight: 800 }}>
                         得主：{res.winnerName}
+                        {res.tieBreakReason === 'lower_hp' && (
+                          <span className="pill" style={{ marginLeft: 6, color: '#34d399', border: '1px solid #10b981' }}>
+                            低血平票胜出
+                          </span>
+                        )}
+                        {res.tieBreakReason === 'random' && (
+                          <span className="pill" style={{ marginLeft: 6, color: '#fbbf24' }}>同血随机</span>
+                        )}
                       </div>
-                      <div style={{ fontSize: 12, color: '#cbd5e1', marginTop: 2 }}>
-                        最高暗标 <b>{res.winningBid}g</b> · 次高 <b>{res.secondHighestBid}g</b> ·{' '}
-                        <span style={{ color: '#34d399' }}>实付 {res.paidPrice}g</span>
-                        {res.tiedWinnerCount > 1 && <span style={{ color: '#fbbf24' }}> (平票随机)</span>}
+                      <div style={{ fontSize: 12, color: '#cbd5e1', marginTop: 3 }}>
+                        最高标 <b>{res.winningBid}g</b> · 次高 <b>{res.secondHighestBid}g</b> · 成交 <b>{res.paidPrice}g</b>
+                      </div>
+                      <div style={{ fontSize: 11, color: '#34d399', marginTop: 2 }}>
+                        {res.voucherUsed > 0
+                          ? `逆风抵扣券 -${res.voucherUsed}g，实扣金币 ${res.cashPaid}g`
+                          : `实扣金币 ${res.cashPaid}g`}
                       </div>
                     </>
                   )}
                 </div>
                 {res.bids.length > 0 && (
                   <div style={{ marginTop: 8, fontSize: 11, color: 'var(--text-dim)' }}>
-                    全部有效出价：{res.bids.map((b) => `${b.playerName}(${b.amount}g)`).join(' / ')}
+                    全部有效出价：{res.bids.map((b) => `${b.playerName}(${b.amount}g/${b.hp}血)`).join(' / ')}
                   </div>
                 )}
               </div>
@@ -113,22 +132,35 @@ export const AuctionModal: React.FC<AuctionModalProps> = ({
 
   if (!lots || lots.length === 0) return null;
 
-  const canBidActive = activeLot && playerGold >= activeLot.reservePrice && bidAmount >= activeLot.reservePrice && bidAmount <= playerGold;
+  const canBidActive =
+    activeLot && maxBudget >= activeLot.reservePrice && bidAmount >= activeLot.reservePrice && bidAmount <= maxBudget;
 
   return (
     <div className="modal-backdrop">
-      <div className="modal-card" style={{ maxWidth: 900 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+      <div className="modal-card" style={{ maxWidth: 920 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, gap: 16 }}>
           <div>
             <span className="phase-badge auction">阶段 {roundKey} · 公共暗标次价拍卖</span>
+            {playerVoucher > 0 && (
+              <span
+                className="phase-badge"
+                style={{ marginLeft: 8, borderColor: '#10b981', background: 'rgba(16,185,129,0.2)', color: '#34d399' }}
+              >
+                逆风遗迹抵扣券 +{playerVoucher}g（仅限本轮抵扣）
+              </span>
+            )}
             <h2 style={{ margin: '6px 0 2px', color: 'var(--gold-bright)' }}>遗迹珍宝拍卖行</h2>
             <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>
-              每位玩家秘密选择 1 件拍品并出价（或不参与）。出价最高者胜出，实付 = min(自身出价, max(底价, 次高出价+1))；平价随机裁定且支付自身出价。本阶段已冻结其他金币消费。
+              每位玩家秘密选择 1 件拍品出价（或不参与）。出价最高者胜出，实付 = min(自身出价, max(底价, 次高出价+1))；<b>同价平票时低血量一方直接胜出</b>；逆风低血玩家享有一次性拍卖抵扣券（优先抵扣、不折现）。
             </div>
           </div>
           <div style={{ textAlign: 'right', flexShrink: 0, whiteSpace: 'nowrap' }}>
-            <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>你的可用金币</div>
-            <div style={{ fontSize: 28, fontWeight: 900, color: 'var(--gold-bright)', whiteSpace: 'nowrap' }}>{playerGold} g</div>
+            <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>
+              金币 {playerGold}g {playerVoucher > 0 ? `+ 抵扣券 ${playerVoucher}g` : ''}
+            </div>
+            <div style={{ fontSize: 28, fontWeight: 900, color: 'var(--gold-bright)', whiteSpace: 'nowrap' }}>
+              {maxBudget} g
+            </div>
           </div>
         </div>
 
@@ -136,14 +168,14 @@ export const AuctionModal: React.FC<AuctionModalProps> = ({
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12, marginBottom: 16 }}>
           {lots.map((lot) => {
             const isSelected = selectedLot === lot.lotIndex;
-            const affordable = playerGold >= lot.reservePrice;
+            const affordable = maxBudget >= lot.reservePrice;
             const itemInfo = ITEM_BY_ID[lot.refId];
             return (
               <div
                 key={lot.id}
                 onClick={() => {
                   setSelectedLot(lot.lotIndex);
-                  setBidAmount(Math.min(playerGold, Math.max(lot.reservePrice, bidAmount)));
+                  setBidAmount(Math.min(maxBudget, Math.max(lot.reservePrice, bidAmount)));
                 }}
                 style={{
                   padding: 14,
@@ -163,14 +195,14 @@ export const AuctionModal: React.FC<AuctionModalProps> = ({
                   {itemInfo?.description ?? lot.description}
                 </div>
                 {!affordable && (
-                  <div style={{ marginTop: 6, fontSize: 11, color: '#fb7185' }}>金币不足底价</div>
+                  <div style={{ marginTop: 6, fontSize: 11, color: '#fb7185' }}>总预算不足底价</div>
                 )}
               </div>
             );
           })}
         </div>
 
-        {/* Bid Controls + Interest Impact Preview */}
+        {/* Bid Controls + Voucher & Interest Impact Preview */}
         <div className="panel" style={{ padding: 14, marginBottom: 14 }}>
           <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
             <div>
@@ -178,7 +210,9 @@ export const AuctionModal: React.FC<AuctionModalProps> = ({
                 当前选定：拍品 #{selectedLot + 1} — {activeLot?.name}
               </div>
               <div style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 4 }}>
-                若以最高出价成交：剩余 <b style={{ color: '#fef08a' }}>{afterGold}g</b>，利息变化：
+                若以最高标成交：
+                {estVoucherUsed > 0 && <b style={{ color: '#34d399' }}> 抵扣券 -{estVoucherUsed}g + </b>}
+                实扣金币 <b style={{ color: '#fef08a' }}>{estCashCost}g</b> → 剩余 <b>{afterGold}g</b>，利息：
                 <b>{curInterest}g</b> → <b style={{ color: afterInterest < curInterest ? '#fb7185' : '#34d399' }}>{afterInterest}g</b>
               </div>
             </div>
@@ -199,9 +233,9 @@ export const AuctionModal: React.FC<AuctionModalProps> = ({
               <input
                 type="number"
                 min={0}
-                max={playerGold}
+                max={maxBudget}
                 value={bidAmount}
-                onChange={(e) => setBidAmount(Math.max(0, Math.min(playerGold, Math.floor(Number(e.target.value) || 0))))}
+                onChange={(e) => setBidAmount(Math.max(0, Math.min(maxBudget, Math.floor(Number(e.target.value) || 0))))}
                 style={{
                   width: 72,
                   padding: '6px 8px',
@@ -214,15 +248,15 @@ export const AuctionModal: React.FC<AuctionModalProps> = ({
                   textAlign: 'center',
                 }}
               />
-              <button className="btn btn-sm" onClick={() => setBidAmount(Math.min(playerGold, bidAmount + 1))}>
+              <button className="btn btn-sm" onClick={() => setBidAmount(Math.min(maxBudget, bidAmount + 1))}>
                 +1
               </button>
-              <button className="btn btn-sm" onClick={() => setBidAmount(Math.min(playerGold, bidAmount + 5))}>
+              <button className="btn btn-sm" onClick={() => setBidAmount(Math.min(maxBudget, bidAmount + 5))}>
                 +5
               </button>
               <button
                 className="btn btn-sm"
-                onClick={() => setBidAmount(Math.min(playerGold, activeLot?.reservePrice ?? 2))}
+                onClick={() => setBidAmount(Math.min(maxBudget, activeLot?.reservePrice ?? 2))}
               >
                 底价
               </button>
@@ -238,15 +272,20 @@ export const AuctionModal: React.FC<AuctionModalProps> = ({
               disabled={!canBidActive}
               onClick={() => onSubmitBid(selectedLot, bidAmount)}
             >
-              确认提交暗标 ({bidAmount}g) 并揭晓结果
+              确认提交暗标 ({bidAmount}g{estVoucherUsed > 0 ? `，含${estVoucherUsed}g券` : ''}) 并揭晓
             </button>
           </div>
         </div>
 
-        {/* Public Rival Gold Overview */}
+        {/* Public Rival HP, Gold & Comeback Voucher Overview */}
         <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>
-          存活对手公开金币参考：
-          {rivalSummary.map((r) => `${r.name}(${r.gold}g)`).join('  ·  ')}
+          存活对手公开状态（按血量由低到高）：
+          {rivalSummary
+            .map((r) => {
+              const v = vouchersByPlayer?.[r.playerId] ?? 0;
+              return `${r.name}(${r.hp}血/${r.gold}g${v > 0 ? `+${v}券` : ''})`;
+            })
+            .join('  ·  ')}
         </div>
       </div>
     </div>

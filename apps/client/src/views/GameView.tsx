@@ -1419,7 +1419,10 @@ export const GameView: React.FC<GameViewProps> = ({
         <AuctionModal
           roundKey={auctionReveal?.roundKey ?? engine.roundKey}
           lots={obs.auctionLots}
+          playerId={HUMAN_ID}
           playerGold={obs.self.gold}
+          playerVoucher={obs.auctionVouchers?.[HUMAN_ID] ?? 0}
+          vouchersByPlayer={obs.auctionVouchers}
           maxInterest={obs.self.maxInterest}
           opponents={obs.opponents}
           revealResult={auctionReveal}

@@ -4,6 +4,7 @@ import { SeededRng } from '@arena/shared';
 import { getSellValue } from '@arena/content';
 import {
   SharedChampionPool,
+  computeAuctionVouchers,
   resolveSealedBidAuction,
   settleRoundEconomy,
   tryAutoStarUp,
@@ -39,14 +40,17 @@ describe('Test 6: Public Sealed-Bid Second-Price Auction', () => {
     ];
 
     // Lot 0: p0 bids 15, p1 bids 8 -> p0 wins and pays 8 + 1 = 9!
-    // Lot 1: p2 & p3 tie at 12 -> winner pays full 12!
+    // Lot 1: p2 (60 HP) & p3 (85 HP) tie at 12 -> lower-HP p2 wins deterministically!
     // Lot 2: p4 is sole valid bidder at 14 -> p4 pays reservePrice = 6!
+    match.getPlayer('p2')!.hp = 60;
+    match.getPlayer('p3')!.hp = 85;
     let seq = 1000;
     const res = resolveSealedBidAuction({
       stage: 4,
       roundKey: '4-4',
       lots,
       players: match.players,
+      vouchersByPlayer: {}, // explicitly test zero-voucher pure price rules first
       bids: [
         { playerId: 'p0', lotIndex: 0, amount: 15 },
         { playerId: 'p1', lotIndex: 0, amount: 8 },
@@ -65,12 +69,14 @@ describe('Test 6: Public Sealed-Bid Second-Price Auction', () => {
     expect(res.lots[0].winningBid).toBe(15);
     expect(res.lots[0].secondHighestBid).toBe(8);
     expect(res.lots[0].paidPrice).toBe(9);
+    expect(res.lots[0].cashPaid).toBe(9);
     expect(match.getPlayer('p0')!.gold).toBe(21);
     expect(match.getPlayer('p0')!.itemsInventory).toContain('iron_blade');
 
-    // Lot 1 tie check
-    expect(['p2', 'p3']).toContain(res.lots[1].winnerId);
+    // Lot 1 lower-HP tie-break check!
+    expect(res.lots[1].winnerId).toBe('p2');
     expect(res.lots[1].tiedWinnerCount).toBe(2);
+    expect(res.lots[1].tieBreakReason).toBe('lower_hp');
     expect(res.lots[1].paidPrice).toBe(12);
 
     // Lot 2 sole bidder check + pool conservation!
@@ -118,6 +124,63 @@ describe('Test 6: Public Sealed-Bid Second-Price Auction', () => {
     expect(auctionResult.roundKey).toBe('2-4');
     expect(match.roundKey).toBe('2-5');
     expect(match.pool.verifyConservation(match.players).ok).toBe(true);
+  });
+
+  it('allocates comeback auction vouchers (+4/+3/+2) strictly to lowest-HP players and deducts vouchers before cash', () => {
+    const match = createTestMatch(6003);
+    const hps = [32, 48, 55, 70, 78, 85, 92, 100];
+    match.players.forEach((p, idx) => {
+      p.hp = hps[idx];
+      p.gold = 5;
+      p.ledger = [{ roundKey: '1-1', seq: 1, delta: -1, balanceAfter: 5, reason: 'setup' }];
+    });
+
+    const vouchers = computeAuctionVouchers(match.players);
+    expect(vouchers.p0).toBe(4);
+    expect(vouchers.p1).toBe(3);
+    expect(vouchers.p2).toBe(2);
+    expect(vouchers.p3).toBe(0);
+    expect(vouchers.p7).toBe(0);
+
+    const lot: AuctionLot = {
+      lotIndex: 0,
+      id: 'l_voucher',
+      kind: 'crafted_item',
+      refId: 'titans_greatsword',
+      name: '霸王重剑',
+      description: '',
+      rarity: 'epic',
+      reservePrice: 5,
+      amount: 1,
+    };
+
+    // p0 (32 HP, 5g + 4 voucher = 9g budget) bids 8g vs p7 (100 HP, 5g + 0 voucher) bids 5g
+    // p0 wins with paidPrice = 5 + 1 = 6g -> voucherUsed = 4g, cashPaid = 2g -> p0 ends with 3g!
+    let seq = 2000;
+    const res = resolveSealedBidAuction({
+      stage: 3,
+      roundKey: '3-4',
+      lots: [lot],
+      players: match.players,
+      vouchersByPlayer: vouchers,
+      bids: [
+        { playerId: 'p0', lotIndex: 0, amount: 8 },
+        { playerId: 'p7', lotIndex: 0, amount: 5 },
+      ],
+      pool: match.pool,
+      rng: new SeededRng(42),
+      createUnitId: () => `v_u_${seq++}`,
+    });
+
+    expect(res.lots[0].winnerId).toBe('p0');
+    expect(res.lots[0].paidPrice).toBe(6);
+    expect(res.lots[0].voucherUsed).toBe(4);
+    expect(res.lots[0].cashPaid).toBe(2);
+    expect(match.getPlayer('p0')!.gold).toBe(3);
+    // p1 had a 3g voucher and did NOT win -> gold MUST stay 5g (unused voucher never turns into cash!)
+    expect(match.getPlayer('p1')!.gold).toBe(5);
+    expect(verifyLedgerIntegrity(match.getPlayer('p0')!).ok).toBe(true);
+    expect(verifyLedgerIntegrity(match.getPlayer('p1')!).ok).toBe(true);
   });
 });
 

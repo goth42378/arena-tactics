@@ -239,15 +239,19 @@ export interface AuctionLotResolution {
   winnerName: string | null;
   winningBid: number;
   paidPrice: number;
+  voucherUsed: number;
+  cashPaid: number;
   secondHighestBid: number;
   tiedWinnerCount: number;
+  tieBreakReason: 'none' | 'lower_hp' | 'random';
   unsold: boolean;
-  bids: Array<{ playerId: string; playerName: string; amount: number }>;
+  bids: Array<{ playerId: string; playerName: string; amount: number; hp: number }>;
 }
 
 export interface AuctionResult {
   roundKey: string;
   stage: number;
+  vouchersByPlayer: Record<string, number>;
   lots: AuctionLotResolution[];
   allBids: Array<{ playerId: string; playerName: string; lotIndex: number | null; amount: number }>;
 }
@@ -474,6 +478,7 @@ export interface PlayerObservation {
   };
   opponents: PublicPlayerInfo[];
   auctionLots: AuctionLot[] | null;
+  auctionVouchers: Record<string, number> | null;
   lastAuctionResult: AuctionResult | null;
   visiblePoolCounts: Record<string, number>; // Computed ONLY from public boards + own bench/shop (NEVER hidden enemy shops!)
 }
