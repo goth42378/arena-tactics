@@ -1,3 +1,4 @@
+import {viewV1} from './contract.mjs'
 // Trusted referee. Never load entrants here. Only vetted built-in bots run in-process.
 import {randomInt} from 'node:crypto'
 import {spawn} from 'node:child_process'
@@ -68,7 +69,7 @@ function clean(a){
 }
 
 async function turn(engine,id,peer,random){
-  let obs=engine.getObservation(id)
+  let obs=viewV1(engine.getObservation(id))
   const apply=a=>engine.applyAction(id,a).ok
   let left=48, rejected=0, msg=await peer.ask({obs,left,random})
   if(obs.phase==='augment_select'){
@@ -85,7 +86,7 @@ async function turn(engine,id,peer,random){
       const a=clean(msg.action)
       const ok=!!a && apply(a)
       if(!ok)rejected++
-      msg=await peer.ask({obs:engine.getObservation(id),ok,left:--left})
+      msg=await peer.ask({obs:viewV1(engine.getObservation(id)),ok,left:--left})
     }
     apply({type:'SET_READY',ready:true})
   }
