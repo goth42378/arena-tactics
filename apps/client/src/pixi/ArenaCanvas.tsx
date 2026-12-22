@@ -7,6 +7,8 @@ import type {
   UnitInstance,
 } from '@arena/shared';
 import { CHAMPION_BY_ID, ITEM_BY_ID, MECHANICAL_CONSTRUCTS, TRAIT_BY_ID, combineComponents, isComponent } from '@arena/content';
+import { getPixelSprite } from '../art/pixelSprites';
+import { getSpriteCanvas, getSpriteWhiteFlashCanvas } from '../art/spriteRenderer';
 import { soundEngine } from '../audio/soundEngine';
 import { COST_COLORS } from '../state/settings';
 
@@ -114,18 +116,6 @@ function traceHexPath(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: 
   ctx.closePath();
 }
 
-function traceOctagonPath(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number): void {
-  ctx.beginPath();
-  for (let i = 0; i < 8; i++) {
-    const a = (Math.PI / 4) * i + Math.PI / 8;
-    const x = cx + Math.cos(a) * r;
-    const y = cy + Math.sin(a) * r;
-    if (i === 0) ctx.moveTo(x, y);
-    else ctx.lineTo(x, y);
-  }
-  ctx.closePath();
-}
-
 interface DrawUnitSpec {
   championId: string;
   name: string;
@@ -151,8 +141,9 @@ interface DrawUnitSpec {
 }
 
 /**
- * Pure HiDPI Canvas2D procedural 2D fantasy champion sprite renderer.
- * Layered metallic crests, segmented HP bars, aura rings, attack/cast/hit animations at locked 60fps.
+ * Crisp HiDPI Canvas2D standing 16x16 pixel-art champion sprite renderer.
+ * Every champion has a unique pixel-art character standing on a faction/cost pedestal with
+ * segmented HP bars, idle breathing bob, team facing, attack/cast/hit animations at locked 60fps.
  */
 function drawUnitToken(
   ctx: CanvasRenderingContext2D,
@@ -172,41 +163,36 @@ function drawUnitToken(
 
   // Subtle idle breathing bob (seeded per champion so units don't bob in robotic lockstep)
   const phaseSeed = (def?.code ?? 7) * 1.37 + (spec.team === 0 ? 0 : 2.1);
-  const bobY = Math.sin(nowMs / 430 + phaseSeed) * 1.7;
+  const bobY = Math.sin(nowMs / 410 + phaseSeed) * 1.9;
 
   ctx.save();
-  ctx.translate(cx, cy + bobY);
+  ctx.translate(cx, cy);
   if (spec.reviving) ctx.globalAlpha = 0.52;
 
   // Soft faction floor aura under pedestal (brighter for 4/5-cost legends & 3★ units)
-  const auraAlpha = spec.star === 3 ? 0.42 : spec.cost >= 5 ? 0.34 : spec.cost === 4 ? 0.22 : 0.14;
-  const auraGrad = ctx.createRadialGradient(0, s * 0.45, s * 0.1, 0, s * 0.45, s * 1.18);
-  auraGrad.addColorStop(0, spec.star === 3 ? 'rgba(253, 224, 71, 0.5)' : `${factionCol}55`);
+  const auraAlpha = spec.star === 3 ? 0.44 : spec.cost >= 5 ? 0.36 : spec.cost === 4 ? 0.24 : 0.16;
+  const auraGrad = ctx.createRadialGradient(0, s * 0.52, s * 0.1, 0, s * 0.52, s * 1.24);
+  auraGrad.addColorStop(0, spec.star === 3 ? 'rgba(253, 224, 71, 0.54)' : `${factionCol}66`);
   auraGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
   ctx.save();
   ctx.globalAlpha = Math.min(1, auraAlpha * 2.1);
   ctx.fillStyle = auraGrad;
   ctx.beginPath();
-  ctx.ellipse(0, s * 0.52, s * 1.15, s * 0.52, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, s * 0.56, s * 1.20, s * 0.54, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
 
-  // Ground shadow
-  ctx.fillStyle = 'rgba(2, 6, 23, 0.72)';
-  ctx.beginPath();
-  ctx.ellipse(0, s * 0.66, s * 0.88, s * 0.35, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Radiant rotating halo for 5-cost legends & 3★ units
+  // Radiant rotating ground rune halo for 5-cost legends & 3★ units
   if (spec.star === 3 || spec.cost >= 5) {
-    const rot = (nowMs / 1600) * (spec.star === 3 ? 1.6 : 0.9);
-    const haloR = s * (spec.star === 3 ? 1.06 : 0.96);
+    const rot = (nowMs / 1500) * (spec.star === 3 ? 1.6 : 0.9);
+    const haloR = s * (spec.star === 3 ? 1.12 : 1.02);
     ctx.save();
-    ctx.translate(0, -s * 0.08);
+    ctx.translate(0, s * 0.56);
+    ctx.scale(1, 0.46);
     ctx.rotate(rot);
-    ctx.strokeStyle = spec.star === 3 ? 'rgba(253, 224, 71, 0.78)' : 'rgba(245, 158, 11, 0.52)';
-    ctx.lineWidth = spec.star === 3 ? 2.2 : 1.5;
-    ctx.setLineDash([6, 6]);
+    ctx.strokeStyle = spec.star === 3 ? 'rgba(253, 224, 71, 0.85)' : 'rgba(245, 158, 11, 0.62)';
+    ctx.lineWidth = spec.star === 3 ? 3.2 : 2.4;
+    ctx.setLineDash([7, 6]);
     ctx.beginPath();
     ctx.arc(0, 0, haloR, 0, Math.PI * 2);
     ctx.stroke();
@@ -214,15 +200,15 @@ function drawUnitToken(
     ctx.restore();
   }
 
-  // Cast wind-up radiant halo
+  // Cast wind-up radiant aura behind hero
   if (spec.castGlow && spec.castGlow > 0.02) {
-    const cg = ctx.createRadialGradient(0, -s * 0.08, s * 0.25, 0, -s * 0.08, s * 1.45);
-    cg.addColorStop(0, `rgba(253, 224, 71, ${(spec.castGlow * 0.75).toFixed(2)})`);
-    cg.addColorStop(0.55, `${accent}66`);
+    const cg = ctx.createRadialGradient(0, -s * 0.22, s * 0.18, 0, -s * 0.22, s * 1.5);
+    cg.addColorStop(0, `rgba(253, 224, 71, ${(spec.castGlow * 0.82).toFixed(2)})`);
+    cg.addColorStop(0.52, `${accent}70`);
     cg.addColorStop(1, 'rgba(0, 0, 0, 0)');
     ctx.fillStyle = cg;
     ctx.beginPath();
-    ctx.arc(0, -s * 0.08, s * 1.45, 0, Math.PI * 2);
+    ctx.arc(0, -s * 0.22, s * 1.5, 0, Math.PI * 2);
     ctx.fill();
   }
 
@@ -232,219 +218,64 @@ function drawUnitToken(
     ctx.strokeStyle = `rgba(253, 224, 71, ${pulse.toFixed(2)})`;
     ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.arc(0, -s * 0.06, s * 1.04, 0, Math.PI * 2);
+    ctx.arc(0, -s * 0.16, s * 1.08, 0, Math.PI * 2);
     ctx.stroke();
   }
 
-  // Team ring (double-layered glow)
-  ctx.strokeStyle = spec.selected ? '#fde047' : spec.team === 0 ? '#38bdf8' : '#fb7185';
-  ctx.lineWidth = spec.selected ? 3.2 : 2.2;
+  // Ground shadow + metallic cost-rimmed standing pedestal + team ring
+  ctx.fillStyle = 'rgba(2, 6, 23, 0.78)';
   ctx.beginPath();
-  ctx.ellipse(0, s * 0.60, s * 0.90, s * 0.36, 0, 0, Math.PI * 2);
-  ctx.stroke();
-
-  // Outer octagonal beveled pedestal
-  const yOff = -s * 0.08;
-  traceOctagonPath(ctx, 0, yOff, s * 0.85);
-  const rimGrad = ctx.createLinearGradient(-s * 0.8, yOff - s * 0.8, s * 0.8, yOff + s * 0.8);
-  rimGrad.addColorStop(0, secondary);
-  rimGrad.addColorStop(0.5, '#0b1220');
-  rimGrad.addColorStop(1, secondary);
-  ctx.fillStyle = rimGrad;
+  ctx.ellipse(0, s * 0.64, s * 0.92, s * 0.36, 0, 0, Math.PI * 2);
   ctx.fill();
+
+  const pedGrad = ctx.createLinearGradient(0, s * 0.30, 0, s * 0.84);
+  pedGrad.addColorStop(0, secondary);
+  pedGrad.addColorStop(1, '#070b14');
+  ctx.fillStyle = pedGrad;
   ctx.strokeStyle = spec.star === 3 ? '#fde047' : costCol;
-  ctx.lineWidth = spec.star === 3 ? 3.4 : spec.cost >= 5 ? 2.8 : 2.2;
-  ctx.stroke();
-
-  // Inner armor crest with radial top-left sheen
-  traceOctagonPath(ctx, 0, yOff, s * 0.66);
-  const crestGrad = ctx.createRadialGradient(-s * 0.22, yOff - s * 0.26, s * 0.06, 0, yOff, s * 0.72);
-  crestGrad.addColorStop(0, accent);
-  crestGrad.addColorStop(0.32, primary);
-  crestGrad.addColorStop(1, secondary);
-  ctx.fillStyle = crestGrad;
+  ctx.lineWidth = spec.star === 3 ? 2.6 : spec.cost >= 5 ? 2.2 : 1.7;
+  ctx.beginPath();
+  ctx.ellipse(0, s * 0.54, s * 0.78, s * 0.30, 0, 0, Math.PI * 2);
   ctx.fill();
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
-  ctx.lineWidth = 1;
   ctx.stroke();
 
-  // Bespoke 2D fantasy weapon/role silhouette
-  const sil = spec.constructType ? 'mech_frame' : (def?.visual.silhouette ?? 'shield_knight');
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
+  // Team ring around outer pedestal
+  ctx.strokeStyle = spec.selected ? '#fde047' : spec.team === 0 ? '#38bdf8' : '#fb7185';
+  ctx.lineWidth = spec.selected ? 3.2 : 2.1;
+  ctx.beginPath();
+  ctx.ellipse(0, s * 0.56, s * 0.92, s * 0.37, 0, 0, Math.PI * 2);
+  ctx.stroke();
 
-  if (sil === 'shield_knight') {
-    ctx.beginPath();
-    ctx.moveTo(-s * 0.34, yOff - s * 0.24);
-    ctx.lineTo(s * 0.34, yOff - s * 0.24);
-    ctx.lineTo(s * 0.28, yOff + s * 0.24);
-    ctx.lineTo(0, yOff + s * 0.44);
-    ctx.lineTo(-s * 0.28, yOff + s * 0.24);
-    ctx.closePath();
-    ctx.fillStyle = '#e2e8f0';
-    ctx.fill();
-    ctx.strokeStyle = accent;
-    ctx.lineWidth = 1.8;
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(0, yOff - s * 0.16);
-    ctx.lineTo(0, yOff + s * 0.32);
-    ctx.strokeStyle = primary;
-    ctx.lineWidth = 2.2;
-    ctx.stroke();
-  } else if (sil === 'twin_blade') {
-    ctx.beginPath();
-    ctx.moveTo(-s * 0.42, yOff + s * 0.34);
-    ctx.lineTo(s * 0.42, yOff - s * 0.34);
-    ctx.strokeStyle = '#f8fafc';
-    ctx.lineWidth = 3.2;
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(s * 0.42, yOff + s * 0.34);
-    ctx.lineTo(-s * 0.42, yOff - s * 0.34);
-    ctx.strokeStyle = accent;
-    ctx.lineWidth = 2.8;
-    ctx.stroke();
-  } else if (sil === 'mage_staff') {
-    ctx.beginPath();
-    ctx.moveTo(-s * 0.34, yOff + s * 0.40);
-    ctx.lineTo(s * 0.30, yOff - s * 0.32);
-    ctx.strokeStyle = '#d97706';
-    ctx.lineWidth = 3;
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(s * 0.30, yOff - s * 0.48);
-    ctx.lineTo(s * 0.46, yOff - s * 0.28);
-    ctx.lineTo(s * 0.30, yOff - s * 0.08);
-    ctx.lineTo(s * 0.14, yOff - s * 0.28);
-    ctx.closePath();
-    ctx.fillStyle = accent;
-    ctx.fill();
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 1.2;
-    ctx.stroke();
-  } else if (sil === 'archer') {
-    ctx.beginPath();
-    ctx.arc(-s * 0.08, yOff, s * 0.42, -1.1, 1.1);
-    ctx.strokeStyle = accent;
-    ctx.lineWidth = 2.8;
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(-s * 0.38, yOff);
-    ctx.lineTo(s * 0.46, yOff);
-    ctx.strokeStyle = '#fef08a';
-    ctx.lineWidth = 2.2;
-    ctx.stroke();
-  } else if (sil === 'gunner') {
-    ctx.fillStyle = '#334155';
-    ctx.strokeStyle = accent;
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.roundRect(-s * 0.42, yOff - s * 0.15, s * 0.70, s * 0.28, 3);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = accent;
-    ctx.fillRect(s * 0.28, yOff - s * 0.08, s * 0.22, s * 0.14);
-  } else if (sil === 'assassin_cloak') {
-    ctx.beginPath();
-    ctx.moveTo(0, yOff - s * 0.44);
-    ctx.lineTo(s * 0.40, yOff + s * 0.36);
-    ctx.lineTo(-s * 0.40, yOff + s * 0.36);
-    ctx.closePath();
-    ctx.fillStyle = '#0f172a';
-    ctx.fill();
-    ctx.strokeStyle = accent;
-    ctx.lineWidth = 1.8;
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(-s * 0.16, yOff - s * 0.06);
-    ctx.lineTo(-s * 0.04, yOff - s * 0.02);
-    ctx.moveTo(s * 0.16, yOff - s * 0.06);
-    ctx.lineTo(s * 0.04, yOff - s * 0.02);
-    ctx.strokeStyle = accent;
-    ctx.lineWidth = 2.2;
-    ctx.stroke();
-  } else if (sil === 'mech_frame') {
-    ctx.fillStyle = '#334155';
-    ctx.strokeStyle = accent;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.roundRect(-s * 0.38, yOff - s * 0.34, s * 0.76, s * 0.68, 4);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = accent;
-    ctx.beginPath();
-    ctx.arc(0, yOff, s * 0.21, 0, Math.PI * 2);
-    ctx.fill();
-  } else if (sil === 'priest_orb') {
-    ctx.fillStyle = accent;
-    ctx.beginPath();
-    ctx.arc(0, yOff - s * 0.04, s * 0.28, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 1.6;
-    ctx.stroke();
-    ctx.strokeStyle = accent;
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.arc(0, yOff - s * 0.04, s * 0.44, 0, Math.PI * 2);
-    ctx.stroke();
-  } else if (sil === 'necro_crown') {
-    ctx.beginPath();
-    ctx.moveTo(-s * 0.40, yOff + s * 0.14);
-    ctx.lineTo(-s * 0.30, yOff - s * 0.30);
-    ctx.lineTo(-s * 0.10, yOff - s * 0.04);
-    ctx.lineTo(0, yOff - s * 0.40);
-    ctx.lineTo(s * 0.10, yOff - s * 0.04);
-    ctx.lineTo(s * 0.30, yOff - s * 0.30);
-    ctx.lineTo(s * 0.40, yOff + s * 0.14);
-    ctx.closePath();
-    ctx.fillStyle = accent;
-    ctx.fill();
-    ctx.strokeStyle = '#0f172a';
-    ctx.lineWidth = 1.4;
-    ctx.stroke();
-  } else if (sil === 'alchemist') {
-    ctx.beginPath();
-    ctx.moveTo(-s * 0.14, yOff - s * 0.38);
-    ctx.lineTo(s * 0.14, yOff - s * 0.38);
-    ctx.lineTo(s * 0.36, yOff + s * 0.34);
-    ctx.lineTo(-s * 0.36, yOff + s * 0.34);
-    ctx.closePath();
-    ctx.fillStyle = accent;
-    ctx.fill();
-    ctx.strokeStyle = '#fef08a';
-    ctx.lineWidth = 1.6;
-    ctx.stroke();
-  } else {
-    // beast_brawler
-    ctx.beginPath();
-    ctx.moveTo(-s * 0.40, yOff - s * 0.10);
-    ctx.lineTo(-s * 0.22, yOff - s * 0.40);
-    ctx.lineTo(0, yOff - s * 0.16);
-    ctx.lineTo(s * 0.22, yOff - s * 0.40);
-    ctx.lineTo(s * 0.40, yOff - s * 0.10);
-    ctx.lineTo(s * 0.32, yOff + s * 0.34);
-    ctx.lineTo(-s * 0.32, yOff + s * 0.34);
-    ctx.closePath();
-    ctx.fillStyle = secondary;
-    ctx.fill();
-    ctx.strokeStyle = accent;
-    ctx.lineWidth = 1.8;
-    ctx.stroke();
+  // Crisp standing 16x16 pixel-art hero sprite (faces right for blue ally, left for red enemy)
+  const { key: spriteKey, def: spriteDef } = getPixelSprite(spec.championId, spec.constructType, spec.isSummon);
+  const spriteCanvas = getSpriteCanvas(spriteKey, spriteDef);
+  const spriteSize = Math.round(s * 1.84);
+  const footY = s * 0.62 + bobY;
+
+  ctx.save();
+  ctx.translate(0, footY);
+  if (spec.team === 1) {
+    ctx.scale(-1, 1);
   }
+  ctx.imageSmoothingEnabled = false;
+  ctx.shadowColor = spec.star === 3 ? '#fde047' : spec.cost >= 5 ? '#f59e0b' : factionCol;
+  ctx.shadowBlur = spec.star === 3 ? 11 : spec.cost >= 5 ? 8 : 4;
+  ctx.drawImage(spriteCanvas, -spriteSize / 2, -spriteSize, spriteSize, spriteSize);
+  ctx.shadowBlur = 0;
 
-  // Hit flash overlay when taking damage
+  // Authentic pixel-silhouette white hit flash when taking damage
   if (spec.hitFlash && spec.hitFlash > 0.02) {
-    traceOctagonPath(ctx, 0, yOff, s * 0.82);
-    ctx.fillStyle = `rgba(255, 255, 255, ${(spec.hitFlash * 0.65).toFixed(2)})`;
-    ctx.fill();
+    const flashCanvas = getSpriteWhiteFlashCanvas(spriteKey, spriteDef);
+    ctx.globalAlpha = Math.min(1, spec.hitFlash * 0.78);
+    ctx.drawImage(flashCanvas, -spriteSize / 2, -spriteSize, spriteSize, spriteSize);
+    ctx.globalAlpha = 1;
   }
+  ctx.restore();
 
   // HP + Shield + Mana Bars (with TFT-style 400 HP segmentation ticks)
   const barW = s * 2.02;
   const barH = 7;
-  const barY = -s * 1.20;
+  const barY = -s * 1.30 + bobY * 0.35;
   ctx.fillStyle = 'rgba(5, 8, 15, 0.94)';
   ctx.fillRect(-barW / 2 - 0.5, barY - 0.5, barW + 1, barH + 1);
   const hpClamped = Math.max(0, Math.min(1, spec.hpRatio));

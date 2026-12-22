@@ -304,7 +304,7 @@ export const SandboxView: React.FC<SandboxViewProps> = ({ settings, onUpdateSett
                   fontSize: 11,
                 }}
               >
-                <ChampionArt championId={c.id} size={24} />
+                <ChampionArt championId={c.id} size={32} />
                 <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.name}</span>
               </button>
             ))}

@@ -90,7 +90,7 @@ export const CodexModal: React.FC<CodexModalProps> = ({ onClose }) => {
                 className="panel"
                 style={{ padding: 10, borderColor: COST_COLORS[c.cost], display: 'flex', gap: 10 }}
               >
-                <ChampionArt championId={c.id} size={46} />
+                <ChampionArt championId={c.id} size={56} />
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <b style={{ color: '#fef08a' }}>
