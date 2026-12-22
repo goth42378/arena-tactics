@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import type { MatchReplayFile } from '@arena/replay';
+import { soundEngine } from './audio/soundEngine';
 import { ClientSettings, loadSettings, saveSettings } from './state/settings';
 import { CodexModal } from './ui/CodexModal';
 import { SettingsModal } from './ui/SettingsModal';
@@ -30,6 +31,15 @@ export const App: React.FC = () => {
   };
 
   useEffect(() => {
+    soundEngine.configure({
+      soundEnabled: settings.soundEnabled,
+      sfxVolume: settings.sfxVolume,
+      ambientEnabled: settings.ambientEnabled,
+      ambientVolume: settings.ambientVolume,
+    });
+  }, [settings.soundEnabled, settings.sfxVolume, settings.ambientEnabled, settings.ambientVolume]);
+
+  useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.code === 'Escape') {
         setShowCodex(false);
@@ -49,6 +59,8 @@ export const App: React.FC = () => {
     <>
       {route === 'menu' && (
         <MainMenu
+          settings={settings}
+          onUpdateSettings={updateSettings}
           onNavigate={(r) => setRoute(r)}
           onOpenCodex={() => setShowCodex(true)}
           onOpenSettings={() => setShowSettings(true)}
@@ -57,6 +69,7 @@ export const App: React.FC = () => {
       {route === 'solo' && (
         <GameView
           settings={settings}
+          onUpdateSettings={updateSettings}
           onOpenSettings={() => setShowSettings(true)}
           onOpenCodex={() => setShowCodex(true)}
           onExitMenu={() => setRoute('menu')}
@@ -66,16 +79,22 @@ export const App: React.FC = () => {
       {route === 'arena' && (
         <ArenaSpectatorView
           settings={settings}
+          onUpdateSettings={updateSettings}
           onExitMenu={() => setRoute('menu')}
           onOpenReplay={openReplay}
         />
       )}
       {route === 'sandbox' && (
-        <SandboxView settings={settings} onExitMenu={() => setRoute('menu')} />
+        <SandboxView
+          settings={settings}
+          onUpdateSettings={updateSettings}
+          onExitMenu={() => setRoute('menu')}
+        />
       )}
       {route === 'replay' && (
         <ReplayView
           settings={settings}
+          onUpdateSettings={updateSettings}
           initialReplay={pendingReplay}
           onExitMenu={() => {
             setPendingReplay(null);

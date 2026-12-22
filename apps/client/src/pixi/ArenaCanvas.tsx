@@ -6,7 +6,8 @@ import type {
   MechanicalConstructChoice,
   UnitInstance,
 } from '@arena/shared';
-import { CHAMPION_BY_ID, ITEM_BY_ID, MECHANICAL_CONSTRUCTS, combineComponents, isComponent } from '@arena/content';
+import { CHAMPION_BY_ID, ITEM_BY_ID, MECHANICAL_CONSTRUCTS, TRAIT_BY_ID, combineComponents, isComponent } from '@arena/content';
+import { soundEngine } from '../audio/soundEngine';
 import { COST_COLORS } from '../state/settings';
 
 export interface ArenaCanvasHandle {
@@ -132,6 +133,7 @@ interface DrawUnitSpec {
   cost: number;
   team: 0 | 1;
   hpRatio: number;
+  maxHp?: number;
   shieldRatio: number;
   manaRatio: number;
   items: string[];
@@ -143,11 +145,14 @@ interface DrawUnitSpec {
   reviving?: boolean;
   hasGrowth?: boolean;
   growthBonus?: number;
+  hitFlash?: number; // 0..1
+  castGlow?: number; // 0..1
+  scaleBoost?: number; // e.g. 1.0..1.14
 }
 
 /**
  * Pure HiDPI Canvas2D procedural 2D fantasy champion sprite renderer.
- * Zero WebGL/WebGPU driver fragility, zero GPU texture leaks, crisp at 60fps on every Windows browser.
+ * Layered metallic crests, segmented HP bars, aura rings, attack/cast/hit animations at locked 60fps.
  */
 function drawUnitToken(
   ctx: CanvasRenderingContext2D,
@@ -161,18 +166,65 @@ function drawUnitToken(
   const primary = def?.visual.primaryColor ?? (spec.team === 0 ? '#0ea5e9' : '#e11d48');
   const secondary = def?.visual.secondaryColor ?? '#1e293b';
   const accent = def?.visual.accentColor ?? '#fde047';
+  const factionCol = def ? (TRAIT_BY_ID[def.faction]?.color ?? primary) : primary;
   const costCol = COST_COLORS[spec.cost] ?? '#94a3b8';
-  const s = radius * 0.72;
+  const s = radius * 0.72 * (spec.scaleBoost ?? 1);
+
+  // Subtle idle breathing bob (seeded per champion so units don't bob in robotic lockstep)
+  const phaseSeed = (def?.code ?? 7) * 1.37 + (spec.team === 0 ? 0 : 2.1);
+  const bobY = Math.sin(nowMs / 430 + phaseSeed) * 1.7;
 
   ctx.save();
-  ctx.translate(cx, cy);
+  ctx.translate(cx, cy + bobY);
   if (spec.reviving) ctx.globalAlpha = 0.52;
 
-  // Ground shadow
-  ctx.fillStyle = 'rgba(2, 6, 23, 0.62)';
+  // Soft faction floor aura under pedestal (brighter for 4/5-cost legends & 3★ units)
+  const auraAlpha = spec.star === 3 ? 0.42 : spec.cost >= 5 ? 0.34 : spec.cost === 4 ? 0.22 : 0.14;
+  const auraGrad = ctx.createRadialGradient(0, s * 0.45, s * 0.1, 0, s * 0.45, s * 1.18);
+  auraGrad.addColorStop(0, spec.star === 3 ? 'rgba(253, 224, 71, 0.5)' : `${factionCol}55`);
+  auraGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.save();
+  ctx.globalAlpha = Math.min(1, auraAlpha * 2.1);
+  ctx.fillStyle = auraGrad;
   ctx.beginPath();
-  ctx.ellipse(0, s * 0.66, s * 0.86, s * 0.34, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, s * 0.52, s * 1.15, s * 0.52, 0, 0, Math.PI * 2);
   ctx.fill();
+  ctx.restore();
+
+  // Ground shadow
+  ctx.fillStyle = 'rgba(2, 6, 23, 0.72)';
+  ctx.beginPath();
+  ctx.ellipse(0, s * 0.66, s * 0.88, s * 0.35, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Radiant rotating halo for 5-cost legends & 3★ units
+  if (spec.star === 3 || spec.cost >= 5) {
+    const rot = (nowMs / 1600) * (spec.star === 3 ? 1.6 : 0.9);
+    const haloR = s * (spec.star === 3 ? 1.06 : 0.96);
+    ctx.save();
+    ctx.translate(0, -s * 0.08);
+    ctx.rotate(rot);
+    ctx.strokeStyle = spec.star === 3 ? 'rgba(253, 224, 71, 0.78)' : 'rgba(245, 158, 11, 0.52)';
+    ctx.lineWidth = spec.star === 3 ? 2.2 : 1.5;
+    ctx.setLineDash([6, 6]);
+    ctx.beginPath();
+    ctx.arc(0, 0, haloR, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+  }
+
+  // Cast wind-up radiant halo
+  if (spec.castGlow && spec.castGlow > 0.02) {
+    const cg = ctx.createRadialGradient(0, -s * 0.08, s * 0.25, 0, -s * 0.08, s * 1.45);
+    cg.addColorStop(0, `rgba(253, 224, 71, ${(spec.castGlow * 0.75).toFixed(2)})`);
+    cg.addColorStop(0.55, `${accent}66`);
+    cg.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = cg;
+    ctx.beginPath();
+    ctx.arc(0, -s * 0.08, s * 1.45, 0, Math.PI * 2);
+    ctx.fill();
+  }
 
   // Pulsing golden item-equip target halo when player is holding an item
   if (spec.itemTargetGlow) {
@@ -184,26 +236,37 @@ function drawUnitToken(
     ctx.stroke();
   }
 
-  // Team ring
-  ctx.strokeStyle = spec.selected ? '#fde047' : spec.team === 0 ? '#38bdf8' : '#f43f5e';
-  ctx.lineWidth = spec.selected ? 3 : 2;
+  // Team ring (double-layered glow)
+  ctx.strokeStyle = spec.selected ? '#fde047' : spec.team === 0 ? '#38bdf8' : '#fb7185';
+  ctx.lineWidth = spec.selected ? 3.2 : 2.2;
   ctx.beginPath();
-  ctx.ellipse(0, s * 0.60, s * 0.88, s * 0.36, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, s * 0.60, s * 0.90, s * 0.36, 0, 0, Math.PI * 2);
   ctx.stroke();
 
-  // Outer octagonal pedestal
+  // Outer octagonal beveled pedestal
   const yOff = -s * 0.08;
-  traceOctagonPath(ctx, 0, yOff, s * 0.82);
-  ctx.fillStyle = secondary;
+  traceOctagonPath(ctx, 0, yOff, s * 0.85);
+  const rimGrad = ctx.createLinearGradient(-s * 0.8, yOff - s * 0.8, s * 0.8, yOff + s * 0.8);
+  rimGrad.addColorStop(0, secondary);
+  rimGrad.addColorStop(0.5, '#0b1220');
+  rimGrad.addColorStop(1, secondary);
+  ctx.fillStyle = rimGrad;
   ctx.fill();
-  ctx.strokeStyle = costCol;
-  ctx.lineWidth = spec.star === 3 ? 3.2 : 2.2;
+  ctx.strokeStyle = spec.star === 3 ? '#fde047' : costCol;
+  ctx.lineWidth = spec.star === 3 ? 3.4 : spec.cost >= 5 ? 2.8 : 2.2;
   ctx.stroke();
 
-  // Inner armor crest
-  traceOctagonPath(ctx, 0, yOff, s * 0.64);
-  ctx.fillStyle = primary;
+  // Inner armor crest with radial top-left sheen
+  traceOctagonPath(ctx, 0, yOff, s * 0.66);
+  const crestGrad = ctx.createRadialGradient(-s * 0.22, yOff - s * 0.26, s * 0.06, 0, yOff, s * 0.72);
+  crestGrad.addColorStop(0, accent);
+  crestGrad.addColorStop(0.32, primary);
+  crestGrad.addColorStop(1, secondary);
+  ctx.fillStyle = crestGrad;
   ctx.fill();
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
 
   // Bespoke 2D fantasy weapon/role silhouette
   const sil = spec.constructType ? 'mech_frame' : (def?.visual.silhouette ?? 'shield_knight');
@@ -371,29 +434,55 @@ function drawUnitToken(
     ctx.stroke();
   }
 
-  // HP + Shield + Mana Bars
-  const barW = s * 1.95;
-  const barH = 6;
-  const barY = -s * 1.18;
-  ctx.fillStyle = 'rgba(5, 8, 15, 0.92)';
-  ctx.fillRect(-barW / 2, barY, barW, barH);
+  // Hit flash overlay when taking damage
+  if (spec.hitFlash && spec.hitFlash > 0.02) {
+    traceOctagonPath(ctx, 0, yOff, s * 0.82);
+    ctx.fillStyle = `rgba(255, 255, 255, ${(spec.hitFlash * 0.65).toFixed(2)})`;
+    ctx.fill();
+  }
+
+  // HP + Shield + Mana Bars (with TFT-style 400 HP segmentation ticks)
+  const barW = s * 2.02;
+  const barH = 7;
+  const barY = -s * 1.20;
+  ctx.fillStyle = 'rgba(5, 8, 15, 0.94)';
+  ctx.fillRect(-barW / 2 - 0.5, barY - 0.5, barW + 1, barH + 1);
   const hpClamped = Math.max(0, Math.min(1, spec.hpRatio));
   if (hpClamped > 0) {
-    ctx.fillStyle = spec.team === 0 ? '#10b981' : '#f43f5e';
+    const hpGrad = ctx.createLinearGradient(0, barY, 0, barY + barH);
+    if (spec.team === 0) {
+      hpGrad.addColorStop(0, '#34d399');
+      hpGrad.addColorStop(1, '#059669');
+    } else {
+      hpGrad.addColorStop(0, '#fb7185');
+      hpGrad.addColorStop(1, '#e11d48');
+    }
+    ctx.fillStyle = hpGrad;
     ctx.fillRect(-barW / 2 + 0.5, barY + 0.5, (barW - 1) * hpClamped, barH - 1);
   }
   if (spec.shieldRatio > 0) {
     const sw = Math.min(barW - 1, (barW - 1) * spec.shieldRatio);
-    ctx.fillStyle = 'rgba(248, 250, 252, 0.94)';
-    ctx.fillRect(-barW / 2 + 0.5, barY + 0.5, sw, 2.5);
+    ctx.fillStyle = 'rgba(248, 250, 252, 0.95)';
+    ctx.fillRect(-barW / 2 + 0.5, barY + 0.5, sw, 2.8);
   }
-  // Mana bar
-  ctx.fillStyle = 'rgba(5, 8, 15, 0.88)';
-  ctx.fillRect(-barW / 2, barY + barH + 1, barW, 3);
+  // 400-HP segment tick marks
+  const maxHp = spec.maxHp ?? (def ? def.stats.hp * (spec.star === 3 ? 3.65 : spec.star === 2 ? 1.8 : 1) : 1000);
+  const ticks = Math.min(12, Math.floor(maxHp / 400));
+  if (ticks >= 1) {
+    ctx.fillStyle = 'rgba(5, 8, 15, 0.55)';
+    for (let k = 1; k <= ticks; k++) {
+      const tx = -barW / 2 + (barW * (k * 400)) / maxHp;
+      if (tx < barW / 2 - 1) ctx.fillRect(tx, barY + 0.5, 1, barH - 1);
+    }
+  }
+
+  // Mana bar (glows bright gold-cyan when >= 85% full)
+  ctx.fillStyle = 'rgba(5, 8, 15, 0.9)';
+  ctx.fillRect(-barW / 2 - 0.5, barY + barH + 1, barW + 1, 3.5);
   const manaClamped = Math.max(0, Math.min(1, spec.manaRatio));
   if (manaClamped > 0) {
-    ctx.fillStyle = '#38bdf8';
-    ctx.fillRect(-barW / 2 + 0.5, barY + barH + 1.5, (barW - 1) * manaClamped, 2);
+    ctx.fillStyle = manaClamped >= 0.85 ? '#7dd3fc' : '#38bdf8';
+    ctx.fillRect(-barW / 2 + 0.5, barY + barH + 1.5, (barW - 1) * manaClamped, 2.5);
   }
 
   // Equipped item pips (up to 3)
@@ -485,10 +574,28 @@ interface LiveCombatActor {
   maxMana: number;
   alive: boolean;
   reviving: boolean;
+  lungeStartT: number;
+  lungeEndT: number;
+  lungeDx: number;
+  lungeDy: number;
+  hitFlashUntil: number;
+  castGlowUntil: number;
 }
 
 interface ActiveVfx {
-  kind: 'slash' | 'projectile' | 'ring' | 'float_text';
+  kind:
+    | 'slash'
+    | 'projectile'
+    | 'ring'
+    | 'float_text'
+    | 'spell_dark'
+    | 'spell_astral'
+    | 'spell_banner'
+    | 'spell_moon'
+    | 'spell_beam'
+    | 'spell_shadow'
+    | 'spell_nature'
+    | 'spell_mech';
   startT: number;
   endT: number;
   x0: number;
@@ -496,9 +603,49 @@ interface ActiveVfx {
   x1?: number;
   y1?: number;
   color: string;
+  secondaryColor?: string;
   text?: string;
   radius?: number;
   isCrit?: boolean;
+  isBig?: boolean;
+}
+
+interface SparkParticle {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  life: number;
+  maxLife: number;
+  size: number;
+  color: string;
+}
+
+interface AmbientMote {
+  x: number; // 0..1 normalized
+  y: number; // 0..1 normalized
+  speedY: number;
+  driftX: number;
+  size: number;
+  phase: number;
+  color: string;
+}
+
+function createAmbientMotes(): AmbientMote[] {
+  const palette = ['#fde047', '#38bdf8', '#c084fc', '#34d399', '#e5b857'];
+  const out: AmbientMote[] = [];
+  for (let i = 0; i < 32; i++) {
+    out.push({
+      x: ((i * 37.3) % 100) / 100,
+      y: ((i * 61.7) % 100) / 100,
+      speedY: 0.012 + (i % 5) * 0.004,
+      driftX: 0.006 + (i % 4) * 0.003,
+      size: 1.2 + (i % 3) * 0.9,
+      phase: i * 1.13,
+      color: palette[i % palette.length],
+    });
+  }
+  return out;
 }
 
 export const ArenaCanvas = forwardRef<ArenaCanvasHandle, ArenaCanvasProps>((props, ref) => {
@@ -521,13 +668,17 @@ export const ArenaCanvas = forwardRef<ArenaCanvasHandle, ArenaCanvasProps>((prop
     moved: boolean;
   } | null>(null);
 
-  // Combat playback refs
+  // Combat playback & VFX refs
   const combatTimeRef = useRef(0);
   const eventCursorRef = useRef(0);
   const actorsRef = useRef<Map<string, LiveCombatActor>>(new Map());
   const vfxRef = useRef<ActiveVfx[]>([]);
+  const particlesRef = useRef<SparkParticle[]>([]);
+  const motesRef = useRef<AmbientMote[]>(createAmbientMotes());
+  const shakeMagRef = useRef(0);
   const overtimeRef = useRef(false);
   const completedSentRef = useRef(false);
+  const endBannerAtRef = useRef<number | null>(null);
   const lastCombatHashRef = useRef<string | null>(null);
 
   // Expose pixel-accurate hit testing for custom pointer-drag of items and bench units!
@@ -586,8 +737,11 @@ export const ArenaCanvas = forwardRef<ArenaCanvasHandle, ArenaCanvasProps>((prop
     combatTimeRef.current = 0;
     eventCursorRef.current = 0;
     vfxRef.current = [];
+    particlesRef.current = [];
+    shakeMagRef.current = 0;
     overtimeRef.current = false;
     completedSentRef.current = false;
+    endBannerAtRef.current = null;
 
     const layout = computeLayout(sizeRef.current.width, sizeRef.current.height);
     const map = new Map<string, LiveCombatActor>();
@@ -611,9 +765,16 @@ export const ArenaCanvas = forwardRef<ArenaCanvasHandle, ArenaCanvasProps>((prop
         maxMana: u.maxMana,
         alive: true,
         reviving: false,
+        lungeStartT: -1,
+        lungeEndT: -1,
+        lungeDx: 0,
+        lungeDy: 0,
+        hitFlashUntil: -1,
+        castGlowUntil: -1,
       });
     }
     actorsRef.current = map;
+    soundEngine.play('combat_start');
   }, [props.mode, props.combatResult]);
 
   // Continuous 60fps Canvas2D animation loop (zero GPU texture leaks, zero WebGL context loss!)
@@ -621,8 +782,29 @@ export const ArenaCanvas = forwardRef<ArenaCanvasHandle, ArenaCanvasProps>((prop
     let rafId = 0;
     let lastTs = performance.now();
 
+    const spawnBurst = (x: number, y: number, color: string, count: number, speed = 85, size = 3.2) => {
+      if (propsRef.current.simplifiedVfx) return;
+      const arr = particlesRef.current;
+      for (let i = 0; i < count; i++) {
+        if (arr.length >= 240) arr.shift();
+        const a = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.6;
+        const spd = speed * (0.45 + Math.random() * 0.75);
+        arr.push({
+          x,
+          y,
+          vx: Math.cos(a) * spd,
+          vy: Math.sin(a) * spd - 12,
+          life: 0,
+          maxLife: 0.35 + Math.random() * 0.32,
+          size: size * (0.7 + Math.random() * 0.6),
+          color,
+        });
+      }
+    };
+
     const renderFrame = (nowMs: number) => {
       const dtMs = Math.min(80, Math.max(0, nowMs - lastTs));
+      const dtRealSec = dtMs / 1000;
       lastTs = nowMs;
 
       const canvas = canvasRef.current;
@@ -649,11 +831,62 @@ export const ArenaCanvas = forwardRef<ArenaCanvasHandle, ArenaCanvasProps>((prop
           const p = propsRef.current;
           const layout = computeLayout(w, h);
 
+          // 0. Atmospheric Ancient Relic Arena Backdrop
+          const midY = (hexCenter(layout, 3, 0).y + hexCenter(layout, 4, 0).y) / 2;
+          const centerX = layout.originX + (COLS - 0.5) * layout.hexW * 0.5;
+          const bgGrad = ctx.createRadialGradient(centerX, midY, layout.radius * 0.6, centerX, midY, Math.max(w, h) * 0.72);
+          bgGrad.addColorStop(0, overtimeRef.current && p.mode === 'combat' ? 'rgba(159, 18, 57, 0.24)' : 'rgba(24, 42, 74, 0.45)');
+          bgGrad.addColorStop(0.55, 'rgba(9, 15, 29, 0.22)');
+          bgGrad.addColorStop(1, 'rgba(4, 7, 15, 0.05)');
+          ctx.fillStyle = bgGrad;
+          ctx.fillRect(0, 0, w, h);
+
+          // Territory aura glow (Enemy purple-crimson top, Player sapphire-cyan bottom)
+          const topGlow = ctx.createRadialGradient(centerX, midY - layout.radius * 3.4, 10, centerX, midY - layout.radius * 3.4, layout.hexW * 4.2);
+          topGlow.addColorStop(0, 'rgba(168, 85, 247, 0.14)');
+          topGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+          ctx.fillStyle = topGlow;
+          ctx.fillRect(0, 0, w, midY);
+
+          const botGlow = ctx.createRadialGradient(centerX, midY + layout.radius * 3.4, 10, centerX, midY + layout.radius * 3.4, layout.hexW * 4.2);
+          botGlow.addColorStop(0, 'rgba(56, 189, 248, 0.14)');
+          botGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+          ctx.fillStyle = botGlow;
+          ctx.fillRect(0, midY, w, h - midY);
+
+          // Subtle ambient energy motes floating across the ancient arena
+          if (!p.simplifiedVfx) {
+            ctx.save();
+            for (const m of motesRef.current) {
+              m.y -= m.speedY * dtRealSec;
+              if (m.y < -0.02) m.y = 1.02;
+              const mx = (m.x + Math.sin(nowMs / 1900 + m.phase) * m.driftX) * w;
+              const my = m.y * h;
+              const pulse = 0.22 + 0.28 * Math.sin(nowMs / 900 + m.phase);
+              ctx.globalAlpha = pulse;
+              ctx.fillStyle = m.color;
+              ctx.beginPath();
+              ctx.arc(mx, my, m.size, 0, Math.PI * 2);
+              ctx.fill();
+            }
+            ctx.restore();
+          }
+
+          // Decay & apply subtle combat micro screen shake
+          if (shakeMagRef.current > 0.05 && !p.simplifiedVfx) {
+            const sx = (Math.random() * 2 - 1) * shakeMagRef.current;
+            const sy = (Math.random() * 2 - 1) * shakeMagRef.current;
+            ctx.translate(sx, sy);
+            shakeMagRef.current *= Math.pow(0.06, dtRealSec);
+          } else {
+            shakeMagRef.current = 0;
+          }
+
           // 1. Advance combat simulation playback if active
           if (p.mode === 'combat' && p.combatResult) {
             const cr = p.combatResult;
             if (!p.combatPaused) {
-              const dtSec = (dtMs / 1000) * (p.combatSpeed ?? 1);
+              const dtSec = dtRealSec * (p.combatSpeed ?? 1);
               combatTimeRef.current = Math.min(cr.durationSec + 0.65, combatTimeRef.current + dtSec);
             }
             const t = combatTimeRef.current;
@@ -672,23 +905,44 @@ export const ArenaCanvas = forwardRef<ArenaCanvasHandle, ArenaCanvasProps>((prop
                 actor.toX = dst.x;
                 actor.toY = dst.y;
                 actor.moveStartT = ev.t;
-                actor.moveEndT = ev.t + 0.25;
+                actor.moveEndT = ev.t + 0.24;
                 actor.snap = { ...actor.snap, row: ev.toRow, col: ev.toCol };
               } else if (ev.kind === 'attack' && actor && target) {
                 actor.mana = Math.min(actor.maxMana, actor.mana + 10);
+                // Physical lunge impulse toward target
+                const dx = target.x - actor.x;
+                const dy = target.y - actor.y;
+                const dist = Math.max(1, Math.hypot(dx, dy));
+                actor.lungeStartT = ev.t;
+                actor.lungeEndT = ev.t + 0.18;
+                actor.lungeDx = (dx / dist) * Math.min(14, layout.radius * 0.34);
+                actor.lungeDy = (dy / dist) * Math.min(14, layout.radius * 0.34);
+                soundEngine.play('attack_melee', { intensity: actor.snap.cost >= 4 ? 1.15 : 0.9 });
                 if (!p.simplifiedVfx) {
+                  const fCol = TRAIT_BY_ID[actor.snap.faction]?.color ?? (actor.snap.team === 0 ? '#fde047' : '#fb7185');
                   vfxRef.current.push({
                     kind: 'slash',
                     startT: ev.t,
-                    endT: ev.t + 0.22,
+                    endT: ev.t + 0.24,
                     x0: actor.x,
                     y0: actor.y,
                     x1: target.x,
                     y1: target.y,
-                    color: actor.snap.team === 0 ? '#fde047' : '#fb7185',
+                    color: actor.snap.team === 0 ? '#fde047' : fCol,
                   });
                 }
               } else if (ev.kind === 'projectile' && actor && target) {
+                actor.mana = Math.min(actor.maxMana, actor.mana + 10);
+                const dx = target.x - actor.x;
+                const dy = target.y - actor.y;
+                const dist = Math.max(1, Math.hypot(dx, dy));
+                // Subtle ranged recoil
+                actor.lungeStartT = ev.t;
+                actor.lungeEndT = ev.t + 0.14;
+                actor.lungeDx = -(dx / dist) * 5;
+                actor.lungeDy = -(dy / dist) * 5;
+                soundEngine.play('attack_ranged', { intensity: actor.snap.cost >= 4 ? 1.1 : 0.85 });
+                const fCol = TRAIT_BY_ID[actor.snap.faction]?.color ?? (actor.snap.team === 0 ? '#38bdf8' : '#f43f5e');
                 vfxRef.current.push({
                   kind: 'projectile',
                   startT: ev.t,
@@ -697,7 +951,8 @@ export const ArenaCanvas = forwardRef<ArenaCanvasHandle, ArenaCanvasProps>((prop
                   y0: actor.y,
                   x1: target.x,
                   y1: target.y,
-                  color: actor.snap.team === 0 ? '#38bdf8' : '#f43f5e',
+                  color: fCol,
+                  secondaryColor: actor.snap.team === 0 ? '#e0f2fe' : '#ffe4e6',
                 });
               } else if (ev.kind === 'damage' && target && ev.amount) {
                 let dmg = ev.amount;
@@ -707,24 +962,32 @@ export const ArenaCanvas = forwardRef<ArenaCanvasHandle, ArenaCanvasProps>((prop
                   dmg -= abs;
                 }
                 target.hp = Math.max(0, target.hp - dmg);
+                target.hitFlashUntil = ev.t + 0.14;
                 const col = ev.damageType === 'true' ? '#f8fafc' : ev.damageType === 'magic' ? '#38bdf8' : '#fb923c';
+                const isHuge = ev.amount >= 520;
+                if (ev.isCrit || isHuge) {
+                  soundEngine.play('hit_crit', { intensity: isHuge ? 1.25 : 1.0 });
+                  spawnBurst(target.x, target.y, ev.isCrit ? '#fde047' : col, isHuge ? 9 : 5, 95, isHuge ? 3.5 : 2.6);
+                  if (isHuge && !p.simplifiedVfx) shakeMagRef.current = Math.min(5, Math.max(shakeMagRef.current, 2.4));
+                }
                 vfxRef.current.push({
                   kind: 'float_text',
                   startT: ev.t,
-                  endT: ev.t + 0.65,
-                  x0: target.x + Math.sin(ev.t * 37) * 10,
+                  endT: ev.t + (ev.isCrit || isHuge ? 0.8 : 0.62),
+                  x0: target.x + Math.sin(ev.t * 37 + target.x) * 12,
                   y0: target.y - layout.radius * 0.72,
                   color: ev.isCrit ? '#fde047' : col,
                   text: `${ev.isCrit ? '暴!' : '-'}${Math.round(ev.amount)}`,
-                  isCrit: ev.isCrit,
+                  isCrit: ev.isCrit || isHuge,
                 });
               } else if (ev.kind === 'heal' && target && ev.amount) {
                 target.hp = Math.min(target.maxHp, target.hp + ev.amount);
+                spawnBurst(target.x, target.y, '#34d399', 4, 48, 2.4);
                 vfxRef.current.push({
                   kind: 'float_text',
                   startT: ev.t,
-                  endT: ev.t + 0.6,
-                  x0: target.x,
+                  endT: ev.t + 0.62,
+                  x0: target.x + 8,
                   y0: target.y - layout.radius * 0.75,
                   color: '#34d399',
                   text: `+${Math.round(ev.amount)}`,
@@ -735,35 +998,162 @@ export const ArenaCanvas = forwardRef<ArenaCanvasHandle, ArenaCanvasProps>((prop
                   vfxRef.current.push({
                     kind: 'ring',
                     startT: ev.t,
-                    endT: ev.t + 0.4,
+                    endT: ev.t + 0.42,
                     x0: target.x,
                     y0: target.y,
                     color: '#e2e8f0',
-                    radius: layout.radius * 0.85,
+                    radius: layout.radius * 0.9,
                   });
                 }
               } else if ((ev.kind === 'cast' || ev.kind === 'trait_proc') && actor) {
-                if (ev.kind === 'cast') actor.mana = 0;
+                if (ev.kind === 'cast') {
+                  actor.mana = 0;
+                  actor.castGlowUntil = ev.t + 0.45;
+                }
                 const cx = ev.toRow !== undefined && ev.toCol !== undefined ? hexCenter(layout, ev.toRow, ev.toCol).x : actor.x;
                 const cy = ev.toRow !== undefined && ev.toCol !== undefined ? hexCenter(layout, ev.toRow, ev.toCol).y : actor.y;
-                vfxRef.current.push({
-                  kind: 'ring',
-                  startT: ev.t,
-                  endT: ev.t + 0.48,
-                  x0: cx,
-                  y0: cy,
-                  color: ev.kind === 'trait_proc' ? '#f59e0b' : '#38bdf8',
-                  radius: layout.radius * 1.45,
-                });
+                const cid = actor.snap.championId;
+                const lbl = ev.label ?? '';
+                const isLegend = actor.snap.cost >= 5 || actor.snap.star === 3;
+
+                // Pick bespoke signature VFX + audio per champion/ability!
+                if (cid === 'minghuang' || lbl.includes('亡魂') || actor.snap.faction === 'nether_court') {
+                  soundEngine.play('cast_dark', { intensity: isLegend ? 1.3 : 1.0 });
+                  vfxRef.current.push({
+                    kind: 'spell_dark',
+                    startT: ev.t,
+                    endT: ev.t + 0.78,
+                    x0: cx,
+                    y0: cy,
+                    color: '#818cf8',
+                    secondaryColor: '#c084fc',
+                    radius: layout.radius * (cid === 'minghuang' ? 2.55 : 1.5),
+                  });
+                  spawnBurst(cx, cy, '#a855f7', isLegend ? 16 : 8, 120, 3.6);
+                  if (isLegend) shakeMagRef.current = Math.min(5.2, Math.max(shakeMagRef.current, 4.2));
+                } else if (cid === 'xingzhu' || lbl.includes('星落') || lbl.includes('星界')) {
+                  soundEngine.play('cast_magic', { intensity: 1.3 });
+                  vfxRef.current.push({
+                    kind: 'spell_astral',
+                    startT: ev.t,
+                    endT: ev.t + 0.82,
+                    x0: cx,
+                    y0: cy,
+                    x1: actor.x,
+                    y1: actor.y,
+                    color: '#38bdf8',
+                    secondaryColor: '#fde047',
+                    radius: layout.radius * 2.5,
+                  });
+                  spawnBurst(cx, cy, '#7dd3fc', 16, 130, 3.4);
+                  shakeMagRef.current = Math.min(5.2, Math.max(shakeMagRef.current, 3.8));
+                } else if (cid === 'zhanwang' || cid === 'tiexue' || lbl.includes('战旗') || lbl.includes('壁垒')) {
+                  soundEngine.play('cast_physical', { intensity: cid === 'zhanwang' ? 1.3 : 1.05 });
+                  vfxRef.current.push({
+                    kind: 'spell_banner',
+                    startT: ev.t,
+                    endT: ev.t + 0.72,
+                    x0: actor.x,
+                    y0: actor.y,
+                    color: cid === 'zhanwang' ? '#f43f5e' : '#f59e0b',
+                    secondaryColor: '#fde047',
+                    radius: layout.radius * 2.25,
+                  });
+                  spawnBurst(actor.x, actor.y, '#fb923c', cid === 'zhanwang' ? 14 : 9, 115, 3.4);
+                  if (cid === 'zhanwang') shakeMagRef.current = Math.min(5.2, Math.max(shakeMagRef.current, 3.6));
+                } else if (cid === 'yueshi' || lbl.includes('月落')) {
+                  soundEngine.play('cast_magic', { intensity: 1.15 });
+                  vfxRef.current.push({
+                    kind: 'spell_moon',
+                    startT: ev.t,
+                    endT: ev.t + 0.72,
+                    x0: cx,
+                    y0: cy,
+                    color: '#6366f1',
+                    secondaryColor: '#e879f9',
+                    radius: layout.radius * 2.35,
+                  });
+                  spawnBurst(cx, cy, '#c084fc', 12, 105, 3.0);
+                  shakeMagRef.current = Math.min(4.5, Math.max(shakeMagRef.current, 2.8));
+                } else if (cid === 'chuanyun' || cid === 'liuguang' || lbl.includes('贯穿') || lbl.includes('光束')) {
+                  soundEngine.play(cid === 'chuanyun' ? 'cast_physical' : 'cast_magic', { intensity: 1.15 });
+                  vfxRef.current.push({
+                    kind: 'spell_beam',
+                    startT: ev.t,
+                    endT: ev.t + 0.45,
+                    x0: actor.x,
+                    y0: actor.y,
+                    x1: cx,
+                    y1: cy,
+                    color: cid === 'chuanyun' ? '#22d3ee' : '#38bdf8',
+                    secondaryColor: '#fef08a',
+                  });
+                  spawnBurst(cx, cy, '#67e8f9', 10, 100, 2.8);
+                } else if (cid === 'yexiao' || cid === 'feisun' || cid === 'shuangya' || actor.snap.faction === 'night_pact') {
+                  soundEngine.play('cast_physical', { intensity: cid === 'yexiao' ? 1.2 : 0.95 });
+                  vfxRef.current.push({
+                    kind: 'spell_shadow',
+                    startT: ev.t,
+                    endT: ev.t + 0.52,
+                    x0: actor.x,
+                    y0: actor.y,
+                    x1: cx,
+                    y1: cy,
+                    color: '#c084fc',
+                    secondaryColor: '#fde047',
+                    radius: layout.radius * 1.15,
+                  });
+                  spawnBurst(cx, cy, '#d8b4fe', 10, 115, 3.0);
+                } else if (cid === 'gushu' || cid === 'lianjinshi' || cid === 'luming' || actor.snap.faction === 'emerald_grove') {
+                  soundEngine.play('cast_support', { intensity: actor.snap.cost >= 4 ? 1.15 : 0.9 });
+                  vfxRef.current.push({
+                    kind: 'spell_nature',
+                    startT: ev.t,
+                    endT: ev.t + 0.68,
+                    x0: cid === 'lianjinshi' ? cx : actor.x,
+                    y0: cid === 'lianjinshi' ? cy : actor.y,
+                    color: cid === 'lianjinshi' ? '#facc15' : '#10b981',
+                    secondaryColor: cid === 'lianjinshi' ? '#fef08a' : '#86efac',
+                    radius: layout.radius * (actor.snap.cost >= 4 ? 2.1 : 1.35),
+                  });
+                  spawnBurst(cx, cy, cid === 'lianjinshi' ? '#fde047' : '#34d399', 10, 80, 2.8);
+                } else if (cid === 'tiangong' || cid === 'cihe' || actor.snap.faction === 'clockwork_forge') {
+                  soundEngine.play('cast_magic', { intensity: 1.05 });
+                  vfxRef.current.push({
+                    kind: 'spell_mech',
+                    startT: ev.t,
+                    endT: ev.t + 0.58,
+                    x0: cx,
+                    y0: cy,
+                    color: '#f59e0b',
+                    secondaryColor: '#38bdf8',
+                    radius: layout.radius * (actor.snap.cost >= 4 ? 2.1 : 1.45),
+                  });
+                  spawnBurst(cx, cy, '#38bdf8', 10, 95, 2.8);
+                } else {
+                  soundEngine.play(actor.snap.role === 'caster' || actor.snap.role === 'support' ? 'cast_magic' : 'cast_physical', { intensity: 0.9 });
+                  const fCol = TRAIT_BY_ID[actor.snap.faction]?.color ?? '#38bdf8';
+                  vfxRef.current.push({
+                    kind: 'ring',
+                    startT: ev.t,
+                    endT: ev.t + 0.48,
+                    x0: cx,
+                    y0: cy,
+                    color: ev.kind === 'trait_proc' ? '#f59e0b' : fCol,
+                    radius: layout.radius * 1.45,
+                  });
+                }
+
                 if (ev.label) {
                   vfxRef.current.push({
                     kind: 'float_text',
                     startT: ev.t,
-                    endT: ev.t + 0.75,
-                    x0: cx,
-                    y0: cy - layout.radius * 0.9,
-                    color: '#fde047',
+                    endT: ev.t + 0.85,
+                    x0: actor.x,
+                    y0: actor.y - layout.radius * 1.08,
+                    color: isLegend ? '#fef08a' : '#fde047',
                     text: ev.label,
+                    isBig: isLegend || actor.snap.cost >= 4,
                   });
                 }
               } else if (ev.kind === 'summon' && ev.actorUid && ev.toRow !== undefined && ev.toCol !== undefined) {
@@ -809,42 +1199,76 @@ export const ArenaCanvas = forwardRef<ArenaCanvasHandle, ArenaCanvasProps>((prop
                   maxMana: 100,
                   alive: true,
                   reviving: false,
+                  lungeStartT: -1,
+                  lungeEndT: -1,
+                  lungeDx: 0,
+                  lungeDy: 0,
+                  hitFlashUntil: -1,
+                  castGlowUntil: -1,
                 });
+                spawnBurst(pos.x, pos.y, '#818cf8', 10, 70, 3);
               } else if (ev.kind === 'revive_start' && actor) {
                 actor.reviving = true;
                 actor.hp = actor.maxHp * 0.05;
+                soundEngine.play('cast_dark', { intensity: 0.9 });
                 vfxRef.current.push({
-                  kind: 'ring',
+                  kind: 'spell_dark',
                   startT: ev.t,
                   endT: ev.t + 1.2,
                   x0: actor.x,
                   y0: actor.y,
                   color: '#818cf8',
-                  radius: layout.radius * 1.1,
+                  secondaryColor: '#e0e7ff',
+                  radius: layout.radius * 1.25,
                 });
               } else if (ev.kind === 'revive_complete' && actor) {
                 actor.reviving = false;
                 actor.alive = true;
-                actor.hp = Number(ev.amount ?? actor.maxHp * 0.35);
+                actor.hp = Number(ev.amount ?? actor.maxHp * 0.48);
+                soundEngine.play('cast_support', { intensity: 1.1 });
+                spawnBurst(actor.x, actor.y, '#a5b4fc', 14, 100, 3.2);
               } else if (ev.kind === 'death' && actor) {
                 actor.alive = false;
                 actor.hp = 0;
+                const fCol = TRAIT_BY_ID[actor.snap.faction]?.color ?? '#f43f5e';
+                soundEngine.play('unit_death', { intensity: actor.snap.cost >= 4 ? 1.2 : 0.85 });
+                spawnBurst(actor.x, actor.y, fCol, actor.snap.cost >= 4 ? 16 : 10, 125, actor.snap.cost >= 4 ? 3.8 : 2.8);
+                if (actor.snap.cost >= 5 && !p.simplifiedVfx) {
+                  shakeMagRef.current = Math.min(5, Math.max(shakeMagRef.current, 3.2));
+                }
               } else if (ev.kind === 'overtime') {
                 overtimeRef.current = true;
+                soundEngine.play('overtime');
+                shakeMagRef.current = Math.min(5, Math.max(shakeMagRef.current, 3.5));
+              } else if (ev.kind === 'end') {
+                endBannerAtRef.current = ev.t;
+                soundEngine.play(cr.winner === 0 ? 'combat_win' : 'combat_loss');
               }
             }
 
-            // Recompute interpolated positions cleanly even across container resizes
+            // Recompute interpolated positions + attack lunges cleanly even across container resizes
             for (const a of actors.values()) {
+              let bx: number;
+              let by: number;
               if (t < a.moveEndT && a.moveEndT > a.moveStartT) {
                 const frac = Math.max(0, Math.min(1, (t - a.moveStartT) / (a.moveEndT - a.moveStartT)));
-                a.x = a.fromX + (a.toX - a.fromX) * frac;
-                a.y = a.fromY + (a.toY - a.fromY) * frac;
+                // Smooth ease-out cubic
+                const eased = 1 - Math.pow(1 - frac, 3);
+                bx = a.fromX + (a.toX - a.fromX) * eased;
+                by = a.fromY + (a.toY - a.fromY) * eased;
               } else {
                 const c = hexCenter(layout, a.snap.row, a.snap.col);
-                a.x = c.x;
-                a.y = c.y;
+                bx = c.x;
+                by = c.y;
               }
+              if (t >= a.lungeStartT && t < a.lungeEndT && a.lungeEndT > a.lungeStartT) {
+                const lp = (t - a.lungeStartT) / (a.lungeEndT - a.lungeStartT);
+                const pulse = Math.sin(lp * Math.PI);
+                bx += a.lungeDx * pulse;
+                by += a.lungeDy * pulse;
+              }
+              a.x = bx;
+              a.y = by;
             }
 
             if (t >= cr.durationSec + 0.55 && !completedSentRef.current) {
@@ -853,7 +1277,7 @@ export const ArenaCanvas = forwardRef<ArenaCanvasHandle, ArenaCanvasProps>((prop
             }
           }
 
-          // 2. Render 8x7 Hex Board
+          // 2. Render 8x7 Ancient Relic Hex Board
           let hover = hoverHexRef.current;
           if (p.externalDragPoint && wrap) {
             const rExt = wrap.getBoundingClientRect();
@@ -868,6 +1292,30 @@ export const ArenaCanvas = forwardRef<ArenaCanvasHandle, ArenaCanvasProps>((prop
             Boolean(p.allowDrag) &&
             (Boolean(p.selectedUnitId) || Boolean(dragRef.current?.moved) || p.externalDragKind === 'unit');
 
+          // Decorative relic frame corners around the 8x7 hex arena
+          const boardLeft = layout.originX - layout.radius * 1.15;
+          const boardRight = layout.originX + COLS * layout.hexW + layout.radius * 0.25;
+          const boardTop = layout.originY - layout.radius * 1.15;
+          const boardBot = layout.originY + (ROWS - 1) * layout.radius * 1.5 + layout.radius * 1.15;
+          ctx.save();
+          ctx.strokeStyle = overtimeRef.current && p.mode === 'combat' ? 'rgba(244, 63, 94, 0.55)' : 'rgba(229, 184, 87, 0.28)';
+          ctx.lineWidth = 2;
+          const corner = 18;
+          const corners: Array<[number, number, number, number]> = [
+            [boardLeft, boardTop, 1, 1],
+            [boardRight, boardTop, -1, 1],
+            [boardLeft, boardBot, 1, -1],
+            [boardRight, boardBot, -1, -1],
+          ];
+          for (const [x, y, sx, sy] of corners) {
+            ctx.beginPath();
+            ctx.moveTo(x + sx * corner, y);
+            ctx.lineTo(x, y);
+            ctx.lineTo(x, y + sy * corner);
+            ctx.stroke();
+          }
+          ctx.restore();
+
           for (let r = 0; r < ROWS; r++) {
             for (let c = 0; c < COLS; c++) {
               const { x, y } = hexCenter(layout, r, c);
@@ -877,12 +1325,12 @@ export const ArenaCanvas = forwardRef<ArenaCanvasHandle, ArenaCanvasProps>((prop
 
               if (isPlayerSide) {
                 ctx.fillStyle = isHovered
-                  ? 'rgba(56, 189, 248, 0.28)'
+                  ? 'rgba(56, 189, 248, 0.32)'
                   : highlightBottomHexes
-                    ? 'rgba(22, 46, 76, 0.88)'
-                    : 'rgba(19, 34, 56, 0.78)';
+                    ? 'rgba(22, 48, 82, 0.88)'
+                    : 'rgba(16, 30, 52, 0.82)';
               } else {
-                ctx.fillStyle = isHovered ? 'rgba(168, 85, 247, 0.26)' : 'rgba(29, 23, 46, 0.76)';
+                ctx.fillStyle = isHovered ? 'rgba(168, 85, 247, 0.30)' : 'rgba(26, 20, 44, 0.80)';
               }
               ctx.fill();
 
@@ -892,27 +1340,57 @@ export const ArenaCanvas = forwardRef<ArenaCanvasHandle, ArenaCanvasProps>((prop
                   ? 'rgba(244, 63, 94, 0.72)'
                   : isPlayerSide
                     ? highlightBottomHexes
-                      ? 'rgba(56, 189, 248, 0.78)'
+                      ? 'rgba(56, 189, 248, 0.80)'
                       : 'rgba(56, 189, 248, 0.42)'
                     : 'rgba(168, 85, 247, 0.36)';
               ctx.lineWidth = isHovered ? 2.5 : 1.25;
               ctx.stroke();
+
+              // Subtle inner carved stone bevel
+              if (!p.simplifiedVfx) {
+                traceHexPath(ctx, x, y, layout.radius - 6);
+                ctx.strokeStyle = isPlayerSide ? 'rgba(125, 211, 252, 0.08)' : 'rgba(216, 180, 254, 0.07)';
+                ctx.lineWidth = 0.8;
+                ctx.stroke();
+              }
             }
           }
 
-          // Golden midline between Enemy half (top 4) and Player half (bottom 4)
-          const midY = (hexCenter(layout, 3, 0).y + hexCenter(layout, 4, 0).y) / 2;
+          // Golden energy midline + central ancient relic compass emblem
+          const lineGrad = ctx.createLinearGradient(boardLeft, midY, boardRight, midY);
+          lineGrad.addColorStop(0, 'rgba(229, 184, 87, 0.05)');
+          lineGrad.addColorStop(0.5, overtimeRef.current && p.mode === 'combat' ? 'rgba(244, 63, 94, 0.85)' : 'rgba(253, 224, 71, 0.65)');
+          lineGrad.addColorStop(1, 'rgba(229, 184, 87, 0.05)');
           ctx.beginPath();
-          ctx.moveTo(layout.originX - layout.radius, midY);
-          ctx.lineTo(layout.originX + COLS * layout.hexW, midY);
-          ctx.strokeStyle = 'rgba(229, 184, 87, 0.45)';
-          ctx.lineWidth = 1.6;
+          ctx.moveTo(boardLeft, midY);
+          ctx.lineTo(boardRight, midY);
+          ctx.strokeStyle = lineGrad;
+          ctx.lineWidth = 1.8;
           ctx.stroke();
+
+          if (!p.simplifiedVfx) {
+            const runePulse = 0.32 + 0.14 * Math.sin(nowMs / 750);
+            ctx.save();
+            ctx.translate(centerX, midY);
+            ctx.strokeStyle = overtimeRef.current && p.mode === 'combat'
+              ? `rgba(244, 63, 94, ${(runePulse + 0.25).toFixed(2)})`
+              : `rgba(229, 184, 87, ${runePulse.toFixed(2)})`;
+            ctx.lineWidth = 1.4;
+            ctx.beginPath();
+            ctx.arc(0, 0, layout.radius * 0.55, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.rotate(nowMs / 4500);
+            ctx.strokeRect(-layout.radius * 0.34, -layout.radius * 0.34, layout.radius * 0.68, layout.radius * 0.68);
+            ctx.restore();
+          }
 
           // 3. Render Units
           if (p.mode === 'combat' && p.combatResult) {
+            const t = combatTimeRef.current;
             for (const a of actorsRef.current.values()) {
               if (!a.alive && !a.reviving) continue;
+              const hitFlash = a.hitFlashUntil > t ? Math.min(1, (a.hitFlashUntil - t) / 0.14) : 0;
+              const castGlow = a.castGlowUntil > t ? Math.min(1, (a.castGlowUntil - t) / 0.45) : 0;
               drawUnitToken(
                 ctx,
                 a.x,
@@ -925,12 +1403,16 @@ export const ArenaCanvas = forwardRef<ArenaCanvasHandle, ArenaCanvasProps>((prop
                   cost: a.snap.cost,
                   team: a.snap.team,
                   hpRatio: a.hp / Math.max(1, a.maxHp),
+                  maxHp: a.maxHp,
                   shieldRatio: a.shield / Math.max(1, a.maxHp),
                   manaRatio: a.maxMana < 900 ? a.mana / Math.max(1, a.maxMana) : 0,
                   items: a.snap.items,
                   isSummon: a.snap.isSummon,
                   constructType: a.snap.constructType,
                   reviving: a.reviving,
+                  hitFlash,
+                  castGlow,
+                  scaleBoost: castGlow > 0 ? 1 + castGlow * 0.09 : 1,
                 },
                 nowMs
               );
@@ -1041,7 +1523,31 @@ export const ArenaCanvas = forwardRef<ArenaCanvasHandle, ArenaCanvasProps>((prop
             }
           }
 
-          // 4. Render Active Combat VFX
+          // 4. Render Active Spark Particles (death bursts, hit sparks, heal motes)
+          if (particlesRef.current.length > 0) {
+            const pDt = p.combatPaused ? 0 : dtRealSec * Math.min(2, p.combatSpeed ?? 1);
+            const nextParticles: SparkParticle[] = [];
+            for (const pt of particlesRef.current) {
+              pt.life += pDt;
+              if (pt.life >= pt.maxLife) continue;
+              pt.x += pt.vx * pDt;
+              pt.y += pt.vy * pDt;
+              pt.vx *= 0.94;
+              pt.vy *= 0.94;
+              const pa = 1 - pt.life / pt.maxLife;
+              ctx.save();
+              ctx.globalAlpha = pa;
+              ctx.fillStyle = pt.color;
+              ctx.beginPath();
+              ctx.arc(pt.x, pt.y, pt.size * (0.4 + pa * 0.6), 0, Math.PI * 2);
+              ctx.fill();
+              ctx.restore();
+              nextParticles.push(pt);
+            }
+            particlesRef.current = nextParticles;
+          }
+
+          // 5. Render Active Signature Combat VFX
           if (p.mode === 'combat' && vfxRef.current.length > 0) {
             const t = combatTimeRef.current;
             vfxRef.current = vfxRef.current.filter((v) => v.endT > t);
@@ -1050,30 +1556,220 @@ export const ArenaCanvas = forwardRef<ArenaCanvasHandle, ArenaCanvasProps>((prop
               const alpha = 1 - prog;
               ctx.save();
               ctx.globalAlpha = alpha;
+
               if (v.kind === 'slash' && v.x1 !== undefined && v.y1 !== undefined) {
+                // Sweeping curved melee blade arc at target impact point
+                const ang = Math.atan2(v.y1 - v.y0, v.x1 - v.x0);
+                const r = layout.radius * (0.55 + prog * 0.35);
+                ctx.translate(v.x1, v.y1);
+                ctx.rotate(ang);
                 ctx.beginPath();
-                ctx.moveTo(v.x0, v.y0);
-                ctx.lineTo(v.x1, v.y1);
+                ctx.arc(-r * 0.35, 0, r, -1.05 + prog * 0.4, 1.05 + prog * 0.4);
                 ctx.strokeStyle = v.color;
-                ctx.lineWidth = 3.2 * alpha;
+                ctx.lineWidth = 4.2 * alpha;
+                ctx.lineCap = 'round';
                 ctx.stroke();
-                const mx = (v.x0 + v.x1) / 2;
-                const my = (v.y0 + v.y1) / 2;
                 ctx.beginPath();
-                ctx.arc(mx, my, 8 * prog + 3, 0, Math.PI * 2);
+                ctx.arc(-r * 0.35, 0, r * 0.85, -0.75 + prog * 0.4, 0.75 + prog * 0.4);
                 ctx.strokeStyle = '#ffffff';
-                ctx.lineWidth = 1.5;
+                ctx.lineWidth = 1.8 * alpha;
                 ctx.stroke();
               } else if (v.kind === 'projectile' && v.x1 !== undefined && v.y1 !== undefined) {
                 const px = v.x0 + (v.x1 - v.x0) * prog;
                 const py = v.y0 + (v.y1 - v.y0) * prog;
-                ctx.fillStyle = v.color;
-                ctx.strokeStyle = '#ffffff';
-                ctx.lineWidth = 1.5;
+                const tailP = Math.max(0, prog - 0.28);
+                const tx = v.x0 + (v.x1 - v.x0) * tailP;
+                const ty = v.y0 + (v.y1 - v.y0) * tailP;
+                const tg = ctx.createLinearGradient(tx, ty, px, py);
+                tg.addColorStop(0, 'rgba(255,255,255,0)');
+                tg.addColorStop(1, v.color);
+                ctx.strokeStyle = tg;
+                ctx.lineWidth = 5;
+                ctx.lineCap = 'round';
                 ctx.beginPath();
-                ctx.arc(px, py, 5.5, 0, Math.PI * 2);
-                ctx.fill();
+                ctx.moveTo(tx, ty);
+                ctx.lineTo(px, py);
                 ctx.stroke();
+
+                ctx.fillStyle = v.secondaryColor ?? '#ffffff';
+                ctx.beginPath();
+                ctx.arc(px, py, 4.8, 0, Math.PI * 2);
+                ctx.fill();
+              } else if (v.kind === 'spell_dark') {
+                // 冥皇亡魂降临: swirling dark-violet storm vortex + ghostly spikes
+                const r = (v.radius ?? 90) * (0.35 + prog * 0.75);
+                const rg = ctx.createRadialGradient(v.x0, v.y0, 4, v.x0, v.y0, r);
+                rg.addColorStop(0, 'rgba(192, 132, 252, 0.55)');
+                rg.addColorStop(0.55, 'rgba(79, 70, 229, 0.35)');
+                rg.addColorStop(1, 'rgba(15, 23, 42, 0)');
+                ctx.fillStyle = rg;
+                ctx.beginPath();
+                ctx.arc(v.x0, v.y0, r, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.translate(v.x0, v.y0);
+                ctx.rotate(prog * 3.4);
+                ctx.strokeStyle = v.secondaryColor ?? '#c084fc';
+                ctx.lineWidth = 3 * alpha;
+                ctx.setLineDash([12, 8]);
+                ctx.beginPath();
+                ctx.arc(0, 0, r * 0.85, 0, Math.PI * 2);
+                ctx.stroke();
+                ctx.setLineDash([]);
+                for (let k = 0; k < 6; k++) {
+                  const ka = (Math.PI * 2 * k) / 6;
+                  ctx.beginPath();
+                  ctx.moveTo(Math.cos(ka) * r * 0.2, Math.sin(ka) * r * 0.2);
+                  ctx.lineTo(Math.cos(ka + 0.35) * r, Math.sin(ka + 0.35) * r);
+                  ctx.strokeStyle = k % 2 === 0 ? '#a78bfa' : '#e0e7ff';
+                  ctx.lineWidth = 2.2 * alpha;
+                  ctx.stroke();
+                }
+              } else if (v.kind === 'spell_astral') {
+                // 星主星界重构: rotating 6-point golden-cyan constellation matrix + starlight beams
+                const r = (v.radius ?? 95) * (0.4 + prog * 0.68);
+                const rg = ctx.createRadialGradient(v.x0, v.y0, 4, v.x0, v.y0, r);
+                rg.addColorStop(0, 'rgba(253, 224, 71, 0.45)');
+                rg.addColorStop(0.5, 'rgba(56, 189, 248, 0.32)');
+                rg.addColorStop(1, 'rgba(0, 0, 0, 0)');
+                ctx.fillStyle = rg;
+                ctx.beginPath();
+                ctx.arc(v.x0, v.y0, r, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.translate(v.x0, v.y0);
+                ctx.rotate(-prog * 2.2);
+                for (let tri = 0; tri < 2; tri++) {
+                  ctx.beginPath();
+                  for (let i = 0; i < 3; i++) {
+                    const a = (Math.PI * 2 * i) / 3 + (tri * Math.PI) / 3;
+                    const tx = Math.cos(a) * r * 0.82;
+                    const ty = Math.sin(a) * r * 0.82;
+                    if (i === 0) ctx.moveTo(tx, ty);
+                    else ctx.lineTo(tx, ty);
+                  }
+                  ctx.closePath();
+                  ctx.strokeStyle = tri === 0 ? '#38bdf8' : '#fde047';
+                  ctx.lineWidth = 2.6 * alpha;
+                  ctx.stroke();
+                }
+                ctx.beginPath();
+                ctx.arc(0, 0, r, 0, Math.PI * 2);
+                ctx.strokeStyle = '#7dd3fc';
+                ctx.lineWidth = 2.2 * alpha;
+                ctx.stroke();
+              } else if (v.kind === 'spell_banner') {
+                // 战王不屈战旗 / 铁血军团壁垒: fiery shockwave + golden pillar
+                const r = (v.radius ?? 85) * (0.3 + prog * 0.8);
+                const rg = ctx.createRadialGradient(v.x0, v.y0, 4, v.x0, v.y0, r);
+                rg.addColorStop(0, 'rgba(253, 224, 71, 0.5)');
+                rg.addColorStop(0.5, 'rgba(244, 63, 94, 0.28)');
+                rg.addColorStop(1, 'rgba(0, 0, 0, 0)');
+                ctx.fillStyle = rg;
+                ctx.beginPath();
+                ctx.arc(v.x0, v.y0, r, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.strokeStyle = v.color;
+                ctx.lineWidth = 4.5 * alpha;
+                ctx.beginPath();
+                ctx.arc(v.x0, v.y0, r, 0, Math.PI * 2);
+                ctx.stroke();
+                // Vertical golden war-banner light beam
+                const beamW = 14 * alpha;
+                ctx.fillStyle = v.secondaryColor ?? '#fde047';
+                ctx.fillRect(v.x0 - beamW / 2, v.y0 - 110 * (1 - prog * 0.3), beamW, 110 * (1 - prog * 0.3));
+              } else if (v.kind === 'spell_moon') {
+                // 月蚀月落: indigo crescent drop + silence pulse rings
+                const r = (v.radius ?? 85) * (0.4 + prog * 0.65);
+                ctx.strokeStyle = v.secondaryColor ?? '#e879f9';
+                ctx.lineWidth = 3.5 * alpha;
+                ctx.beginPath();
+                ctx.arc(v.x0, v.y0, r, 0, Math.PI * 2);
+                ctx.stroke();
+                ctx.fillStyle = 'rgba(99, 102, 241, 0.28)';
+                ctx.fill();
+                // Crescent arc
+                ctx.beginPath();
+                ctx.arc(v.x0, v.y0, r * 0.52, -0.9, 1.9);
+                ctx.strokeStyle = '#f5d0fe';
+                ctx.lineWidth = 5 * alpha;
+                ctx.lineCap = 'round';
+                ctx.stroke();
+              } else if (v.kind === 'spell_beam' && v.x1 !== undefined && v.y1 !== undefined) {
+                // 穿云贯穿箭 / 流光折射光束: full-length piercing energy beam
+                const dx = v.x1 - v.x0;
+                const dy = v.y1 - v.y0;
+                const len = Math.max(1, Math.hypot(dx, dy));
+                const ex = v.x0 + (dx / len) * Math.max(len * 1.45, layout.radius * 7);
+                const ey = v.y0 + (dy / len) * Math.max(len * 1.45, layout.radius * 7);
+                ctx.strokeStyle = v.color;
+                ctx.lineWidth = 10 * alpha;
+                ctx.lineCap = 'round';
+                ctx.beginPath();
+                ctx.moveTo(v.x0, v.y0);
+                ctx.lineTo(ex, ey);
+                ctx.stroke();
+                ctx.strokeStyle = v.secondaryColor ?? '#ffffff';
+                ctx.lineWidth = 3.5 * alpha;
+                ctx.beginPath();
+                ctx.moveTo(v.x0, v.y0);
+                ctx.lineTo(ex, ey);
+                ctx.stroke();
+              } else if (v.kind === 'spell_shadow' && v.x1 !== undefined && v.y1 !== undefined) {
+                // 夜枭猎杀时刻: shadow dash line + X execute slash
+                ctx.strokeStyle = v.color;
+                ctx.lineWidth = 3 * alpha;
+                ctx.setLineDash([6, 4]);
+                ctx.beginPath();
+                ctx.moveTo(v.x0, v.y0);
+                ctx.lineTo(v.x1, v.y1);
+                ctx.stroke();
+                ctx.setLineDash([]);
+                const xr = layout.radius * (0.65 + prog * 0.45);
+                ctx.strokeStyle = v.secondaryColor ?? '#fde047';
+                ctx.lineWidth = 4.2 * alpha;
+                ctx.lineCap = 'round';
+                ctx.beginPath();
+                ctx.moveTo(v.x1 - xr, v.y1 - xr);
+                ctx.lineTo(v.x1 + xr, v.y1 + xr);
+                ctx.moveTo(v.x1 + xr, v.y1 - xr);
+                ctx.lineTo(v.x1 - xr, v.y1 + xr);
+                ctx.stroke();
+              } else if (v.kind === 'spell_nature') {
+                // 古树扎根 / 炼金师黄金药剂: blooming dual rune rings
+                const r = (v.radius ?? 75) * (0.35 + prog * 0.72);
+                ctx.fillStyle = v.color === '#facc15' ? 'rgba(250, 204, 21, 0.18)' : 'rgba(16, 185, 129, 0.20)';
+                ctx.beginPath();
+                ctx.arc(v.x0, v.y0, r, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.strokeStyle = v.color;
+                ctx.lineWidth = 3.2 * alpha;
+                ctx.stroke();
+                ctx.strokeStyle = v.secondaryColor ?? '#bbf7d0';
+                ctx.lineWidth = 1.8 * alpha;
+                ctx.beginPath();
+                ctx.arc(v.x0, v.y0, r * 0.65, 0, Math.PI * 2);
+                ctx.stroke();
+              } else if (v.kind === 'spell_mech') {
+                // 天工机械超载 / 磁核牵引: electric cyan EMP shockwave + lightning bolts
+                const r = (v.radius ?? 75) * (0.35 + prog * 0.72);
+                ctx.strokeStyle = v.secondaryColor ?? '#38bdf8';
+                ctx.lineWidth = 3.2 * alpha;
+                ctx.beginPath();
+                ctx.arc(v.x0, v.y0, r, 0, Math.PI * 2);
+                ctx.stroke();
+                for (let k = 0; k < 5; k++) {
+                  const a = (Math.PI * 2 * k) / 5 + prog * 2;
+                  const midR = r * 0.55;
+                  ctx.beginPath();
+                  ctx.moveTo(v.x0, v.y0);
+                  ctx.lineTo(v.x0 + Math.cos(a + 0.25) * midR, v.y0 + Math.sin(a + 0.25) * midR);
+                  ctx.lineTo(v.x0 + Math.cos(a) * r, v.y0 + Math.sin(a) * r);
+                  ctx.strokeStyle = k % 2 === 0 ? '#7dd3fc' : v.color;
+                  ctx.lineWidth = 2 * alpha;
+                  ctx.stroke();
+                }
               } else if (v.kind === 'ring') {
                 const r = (v.radius ?? 40) * (0.35 + prog * 0.75);
                 ctx.strokeStyle = v.color;
@@ -1082,15 +1778,65 @@ export const ArenaCanvas = forwardRef<ArenaCanvasHandle, ArenaCanvasProps>((prop
                 ctx.arc(v.x0, v.y0, r, 0, Math.PI * 2);
                 ctx.stroke();
               } else if (v.kind === 'float_text' && v.text) {
-                ctx.font = `900 ${v.isCrit ? 15 : 12}px "Microsoft YaHei UI", sans-serif`;
+                const fSize = v.isBig ? 16 : v.isCrit ? 15 : 12;
+                ctx.font = `900 ${fSize}px "Microsoft YaHei UI", sans-serif`;
                 ctx.textAlign = 'center';
                 ctx.textBaseline = 'middle';
                 ctx.strokeStyle = '#05080f';
-                ctx.lineWidth = 3;
-                ctx.strokeText(v.text, v.x0, v.y0 - prog * 26);
+                ctx.lineWidth = 3.5;
+                const lift = prog * (v.isBig ? 34 : 26);
+                ctx.strokeText(v.text, v.x0, v.y0 - lift);
                 ctx.fillStyle = v.color;
-                ctx.fillText(v.text, v.x0, v.y0 - prog * 26);
+                ctx.fillText(v.text, v.x0, v.y0 - lift);
               }
+              ctx.restore();
+            }
+          }
+
+          // 6. Crisp Overtime & End-of-Round Victory/Defeat Banner
+          if (p.mode === 'combat' && p.combatResult) {
+            const t = combatTimeRef.current;
+            if (overtimeRef.current && endBannerAtRef.current === null) {
+              const pulse = 0.75 + 0.25 * Math.sin(nowMs / 180);
+              ctx.save();
+              ctx.globalAlpha = pulse;
+              ctx.fillStyle = 'rgba(159, 18, 57, 0.85)';
+              ctx.strokeStyle = '#fda4af';
+              ctx.lineWidth = 1.5;
+              ctx.beginPath();
+              ctx.roundRect(centerX - 66, boardTop - 4, 132, 24, 12);
+              ctx.fill();
+              ctx.stroke();
+              ctx.fillStyle = '#fff1f2';
+              ctx.font = '800 12px "Microsoft YaHei UI", sans-serif';
+              ctx.textAlign = 'center';
+              ctx.textBaseline = 'middle';
+              ctx.fillText('加时狂暴开启！', centerX, boardTop + 8);
+              ctx.restore();
+            }
+            if (endBannerAtRef.current !== null && t >= endBannerAtRef.current) {
+              const cr = p.combatResult;
+              const fade = Math.min(1, (t - endBannerAtRef.current) / 0.22);
+              const label = cr.winner === 0 ? '蓝方获胜 · VICTORY' : cr.winner === 1 ? '红方获胜 · DEFEAT' : '平局 · DRAW';
+              const accentCol = cr.winner === 0 ? '#38bdf8' : cr.winner === 1 ? '#fb7185' : '#fde047';
+              const sub = `存活 ${cr.survivingTeam0} : ${cr.survivingTeam1} · 耗时 ${cr.durationSec.toFixed(1)}s`;
+              ctx.save();
+              ctx.globalAlpha = fade;
+              ctx.fillStyle = 'rgba(7, 11, 20, 0.84)';
+              ctx.strokeStyle = accentCol;
+              ctx.lineWidth = 2;
+              ctx.beginPath();
+              ctx.roundRect(centerX - 135, midY - 30, 270, 60, 12);
+              ctx.fill();
+              ctx.stroke();
+              ctx.font = '900 18px "Microsoft YaHei UI", sans-serif';
+              ctx.textAlign = 'center';
+              ctx.textBaseline = 'middle';
+              ctx.fillStyle = accentCol;
+              ctx.fillText(label, centerX, midY - 7);
+              ctx.font = '600 12px "Microsoft YaHei UI", sans-serif';
+              ctx.fillStyle = '#e2e8f0';
+              ctx.fillText(sub, centerX, midY + 15);
               ctx.restore();
             }
           }

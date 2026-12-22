@@ -7,11 +7,14 @@ import { createBotStats, runAiTurnsForCurrentPhase } from '@arena/ai-sdk';
 import { EIGHT_ARENA_BOTS } from '@arena/bots';
 import { exportMatchReplay, MatchReplayFile } from '@arena/replay';
 import { ArenaCanvas } from '../pixi/ArenaCanvas';
+import { soundEngine } from '../audio/soundEngine';
 import { ClientSettings, saveReplayToLibrary } from '../state/settings';
+import { AudioQuickButtons } from '../ui/AudioQuickButtons';
 import { CombatStatsDrawer } from '../ui/CombatStatsDrawer';
 
 interface ArenaSpectatorViewProps {
   settings: ClientSettings;
+  onUpdateSettings: (next: ClientSettings) => void;
   onExitMenu: () => void;
   onOpenReplay: (replay: MatchReplayFile) => void;
 }
@@ -47,6 +50,7 @@ interface MiniBenchRow {
 
 export const ArenaSpectatorView: React.FC<ArenaSpectatorViewProps> = ({
   settings,
+  onUpdateSettings,
   onExitMenu,
   onOpenReplay,
 }) => {
@@ -85,6 +89,7 @@ export const ArenaSpectatorView: React.FC<ArenaSpectatorViewProps> = ({
 
     if (eng.phase === 'auction') {
       const aRes = eng.resolveAuctionPhase();
+      soundEngine.play('auction_gavel');
       setLastAuction(aRes);
       setActiveCombat(null);
     } else {
@@ -219,25 +224,30 @@ export const ArenaSpectatorView: React.FC<ArenaSpectatorViewProps> = ({
           </button>
         </div>
 
-        {tab === 'spectate' && (
+        {tab === 'spectate' ? (
           <div className="hud-group">
             <span className="phase-badge">
               回合 {engine.roundKey} · 视角：{povPlayer.name}
             </span>
-            <button className="btn btn-sm btn-cyan" onClick={() => setAutoPlay((v) => !v)}>
+            <button className="btn btn-sm btn-cyan" onClick={() => { soundEngine.play('ui_click'); setAutoPlay((v) => !v); }}>
               {autoPlay ? '暂停自动观战' : '开启自动观战'}
             </button>
-            <button className="btn btn-sm" disabled={Boolean(activeCombat) || engine.isFinished()} onClick={stepOneRound}>
+            <button className="btn btn-sm" disabled={Boolean(activeCombat) || engine.isFinished()} onClick={() => { soundEngine.play('ui_click'); stepOneRound(); }}>
               单步推进 ▶
             </button>
             {([1, 2, 4] as const).map((s) => (
-              <button key={s} className={`btn btn-sm ${speed === s ? 'btn-gold' : ''}`} onClick={() => setSpeed(s)}>
+              <button key={s} className={`btn btn-sm ${speed === s ? 'btn-gold' : ''}`} onClick={() => { soundEngine.play('ui_click'); setSpeed(s); }}>
                 {s}x
               </button>
             ))}
-            <button className="btn btn-sm" onClick={startNewSpectatorMatch}>
+            <button className="btn btn-sm" onClick={() => { soundEngine.play('ui_click'); startNewSpectatorMatch(); }}>
               新开一局
             </button>
+            <AudioQuickButtons settings={settings} onChange={onUpdateSettings} />
+          </div>
+        ) : (
+          <div className="hud-group">
+            <AudioQuickButtons settings={settings} onChange={onUpdateSettings} />
           </div>
         )}
       </header>

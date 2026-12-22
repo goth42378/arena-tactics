@@ -5,6 +5,10 @@ export interface ClientSettings {
   autoReady: boolean;
   combatSpeed: 1 | 2 | 4;
   simplifiedVfx: boolean;
+  soundEnabled: boolean;
+  sfxVolume: number; // 0..1
+  ambientEnabled: boolean;
+  ambientVolume: number; // 0..1
   hotkeys: {
     refresh: string;
     buyXp: string;
@@ -19,6 +23,10 @@ export const DEFAULT_SETTINGS: ClientSettings = {
   autoReady: false,
   combatSpeed: 1,
   simplifiedVfx: false,
+  soundEnabled: true,
+  sfxVolume: 0.65,
+  ambientEnabled: false,
+  ambientVolume: 0.25,
   hotkeys: {
     refresh: 'KeyD',
     buyXp: 'KeyF',

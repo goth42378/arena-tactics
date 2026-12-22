@@ -3,12 +3,15 @@ import type { CombatResult, TargetingMode, UnitInstance } from '@arena/shared';
 import { CHAMPIONS, CHAMPION_BY_ID, CRAFTED_ITEMS, EMBLEM_ITEMS, ITEM_BY_ID, TRAIT_BY_ID } from '@arena/content';
 import { simulateCombat } from '@arena/combat-engine';
 import { ArenaCanvas } from '../pixi/ArenaCanvas';
+import { soundEngine } from '../audio/soundEngine';
 import { COST_COLORS, ClientSettings } from '../state/settings';
+import { AudioQuickButtons } from '../ui/AudioQuickButtons';
 import { ChampionArt } from '../ui/ChampionArt';
 import { CombatStatsDrawer } from '../ui/CombatStatsDrawer';
 
 interface SandboxViewProps {
   settings: ClientSettings;
+  onUpdateSettings: (next: ClientSettings) => void;
   onExitMenu: () => void;
 }
 
@@ -89,9 +92,26 @@ const PRESETS: PresetDef[] = [
       mkUnit('fengji', 1, 3, 2, ['crimson_vow_axe']),
     ],
   },
+  {
+    name: '五费神话巅峰特效对决 (5v5)',
+    team0: () => [
+      mkUnit('tiexue', 0, 2, 2, ['vanguard_buckler_blade', 'thorn_bastion']),
+      mkUnit('zhanwang', 0, 4, 2, ['warlord_cleaver', 'crimson_vow_axe']),
+      mkUnit('tiangong', 1, 3, 2, ['sunfire_cuirass', 'bulwark_mantle']),
+      mkUnit('xingzhu', 3, 1, 2, ['battle_hymn_spear', 'sovereign_crown']),
+      mkUnit('chuanyun', 3, 5, 2, ['chrono_accelerator', 'executioner_edge']),
+    ],
+    team1: () => [
+      mkUnit('gushu', 0, 2, 2, ['thorn_bastion', 'heart_of_monolith']),
+      mkUnit('yexiao', 0, 5, 2, ['executioner_edge', 'bloodforged_glaive']),
+      mkUnit('shuangya', 1, 1, 2, ['warlord_cleaver', 'crimson_vow_axe']),
+      mkUnit('yueshi', 3, 2, 2, ['sovereign_crown', 'battle_hymn_spear']),
+      mkUnit('minghuang', 3, 4, 2, ['runeblade_siphon', 'battle_hymn_spear']),
+    ],
+  },
 ];
 
-export const SandboxView: React.FC<SandboxViewProps> = ({ settings, onExitMenu }) => {
+export const SandboxView: React.FC<SandboxViewProps> = ({ settings, onUpdateSettings, onExitMenu }) => {
   const [team0, setTeam0] = useState<UnitInstance[]>(() => PRESETS[0].team0());
   const [team1, setTeam1] = useState<UnitInstance[]>(() => PRESETS[0].team1());
   const [brushChamp, setBrushChamp] = useState<string>('chiyu');
@@ -118,6 +138,7 @@ export const SandboxView: React.FC<SandboxViewProps> = ({ settings, onExitMenu }
 
   const handleHexClick = (arenaRow: number, col: number) => {
     if (isPlaying) return;
+    soundEngine.play('ui_click');
     if (arenaRow >= 4) {
       const ownR = arenaRow - 4;
       setTeam0((prev) => [...prev.filter((u) => !(u.row === ownR && u.col === col)), mkUnit(brushChamp, ownR, col, brushStar)]);
@@ -229,14 +250,15 @@ export const SandboxView: React.FC<SandboxViewProps> = ({ settings, onExitMenu }
           <button className="btn btn-gold btn-sm" onClick={runSingleAnimatedFight}>
             开始演示战斗 ▶
           </button>
-          <button className="btn btn-cyan btn-sm" onClick={() => runMonteCarlo(30)}>
+          <button className="btn btn-cyan btn-sm" onClick={() => { soundEngine.play('ui_click'); runMonteCarlo(30); }}>
             30场胜率评测
           </button>
           {isPlaying && (
-            <button className="btn btn-sm" onClick={() => setIsPlaying(false)}>
+            <button className="btn btn-sm" onClick={() => { soundEngine.play('ui_click'); setIsPlaying(false); }}>
               返回布阵
             </button>
           )}
+          <AudioQuickButtons settings={settings} onChange={onUpdateSettings} />
         </div>
       </header>
 
@@ -355,7 +377,10 @@ export const SandboxView: React.FC<SandboxViewProps> = ({ settings, onExitMenu }
                   <button
                     key={st}
                     className={`btn btn-sm ${selectedUnit.star === st ? 'btn-gold' : ''}`}
-                    onClick={() => mutateSelected((u) => ({ ...u, star: st }))}
+                    onClick={() => {
+                      soundEngine.play(st === 3 ? 'star_up_3' : st === 2 ? 'star_up_2' : 'ui_click');
+                      mutateSelected((u) => ({ ...u, star: st }));
+                    }}
                   >
                     {st}★
                   </button>
@@ -380,7 +405,10 @@ export const SandboxView: React.FC<SandboxViewProps> = ({ settings, onExitMenu }
                     disabled={selectedUnit.items.length >= 3}
                     style={{ fontSize: 10, padding: '3px 5px', borderLeft: `3px solid ${it.color}`, justifyContent: 'flex-start' }}
                     title={it.description}
-                    onClick={() => mutateSelected((u) => (u.items.length < 3 ? { ...u, items: [...u.items, it.id] } : u))}
+                    onClick={() => {
+                      soundEngine.play('equip_item');
+                      mutateSelected((u) => (u.items.length < 3 ? { ...u, items: [...u.items, it.id] } : u));
+                    }}
                   >
                     {it.name}
                   </button>

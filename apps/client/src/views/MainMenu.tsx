@@ -1,15 +1,31 @@
 import React from 'react';
 import { SEASON1_RULES } from '@arena/content';
+import { soundEngine } from '../audio/soundEngine';
+import type { ClientSettings } from '../state/settings';
+import { AudioQuickButtons } from '../ui/AudioQuickButtons';
 
 export type AppRoute = 'menu' | 'solo' | 'arena' | 'sandbox' | 'replay';
 
 interface MainMenuProps {
+  settings: ClientSettings;
+  onUpdateSettings: (next: ClientSettings) => void;
   onNavigate: (route: AppRoute) => void;
   onOpenCodex: () => void;
   onOpenSettings: () => void;
 }
 
-export const MainMenu: React.FC<MainMenuProps> = ({ onNavigate, onOpenCodex, onOpenSettings }) => {
+export const MainMenu: React.FC<MainMenuProps> = ({
+  settings,
+  onUpdateSettings,
+  onNavigate,
+  onOpenCodex,
+  onOpenSettings,
+}) => {
+  const nav = (route: AppRoute) => {
+    soundEngine.unlock();
+    soundEngine.play('ui_click');
+    onNavigate(route);
+  };
   return (
     <div className="menu-shell">
       <div className="menu-hero">
@@ -21,7 +37,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({ onNavigate, onOpenCodex, onO
       </div>
 
       <div className="menu-grid">
-        <button className="mode-card" onClick={() => onNavigate('solo')}>
+        <button className="mode-card" onClick={() => nav('solo')}>
           <h3>
             单机游戏
             <span className="mode-tag">1 人 vs 7 AI</span>
@@ -31,7 +47,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({ onNavigate, onOpenCodex, onO
           </p>
         </button>
 
-        <button className="mode-card" onClick={() => onNavigate('arena')}>
+        <button className="mode-card" onClick={() => nav('arena')}>
           <h3>
             AI 竞技场
             <span className="mode-tag">8 AI 联赛</span>
@@ -41,7 +57,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({ onNavigate, onOpenCodex, onO
           </p>
         </button>
 
-        <button className="mode-card" onClick={() => onNavigate('sandbox')}>
+        <button className="mode-card" onClick={() => nav('sandbox')}>
           <h3>
             战斗沙盒
             <span className="mode-tag">8×7 自由测试</span>
@@ -51,7 +67,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({ onNavigate, onOpenCodex, onO
           </p>
         </button>
 
-        <button className="mode-card" onClick={() => onNavigate('replay')}>
+        <button className="mode-card" onClick={() => nav('replay')}>
           <h3>
             比赛回放
             <span className="mode-tag">确定性复现</span>
@@ -63,12 +79,13 @@ export const MainMenu: React.FC<MainMenuProps> = ({ onNavigate, onOpenCodex, onO
       </div>
 
       <div className="menu-footer">
-        <button className="btn btn-gold" onClick={onOpenCodex}>
+        <button className="btn btn-gold" onClick={() => { soundEngine.play('ui_click'); onOpenCodex(); }}>
           第一赛季全图鉴（英雄 / 装备矩阵 / 羁绊 / 符文）
         </button>
-        <button className="btn" onClick={onOpenSettings}>
+        <button className="btn" onClick={() => { soundEngine.play('ui_click'); onOpenSettings(); }}>
           游戏设置与快捷键
         </button>
+        <AudioQuickButtons settings={settings} onChange={onUpdateSettings} />
       </div>
     </div>
   );

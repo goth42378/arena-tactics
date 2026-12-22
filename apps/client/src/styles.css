@@ -96,6 +96,21 @@ html, body, #root {
   padding: 4px 9px;
   font-size: 12px;
 }
+.btn-audio-on {
+  border-color: rgba(16, 185, 129, 0.55);
+  background: linear-gradient(180deg, rgba(6, 95, 70, 0.72) 0%, rgba(6, 78, 59, 0.85) 100%);
+  color: #a7f3d0;
+}
+.btn-audio-off {
+  border-color: rgba(148, 163, 184, 0.3);
+  color: #94a3b8;
+}
+.btn-audio-amb {
+  border-color: rgba(168, 85, 247, 0.65);
+  background: linear-gradient(180deg, rgba(107, 33, 168, 0.65) 0%, rgba(59, 7, 100, 0.82) 100%);
+  color: #e9d5ff;
+  box-shadow: 0 0 10px rgba(168, 85, 247, 0.28);
+}
 
 .panel {
   background: linear-gradient(180deg, rgba(18, 28, 46, 0.94) 0%, rgba(11, 17, 30, 0.96) 100%);
@@ -167,10 +182,24 @@ html, body, #root {
   position: relative;
   overflow: hidden;
 }
+.mode-card::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, rgba(229, 184, 87, 0.75), rgba(56, 189, 248, 0.65), transparent);
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
 .mode-card:hover {
   transform: translateY(-3px);
   border-color: var(--gold);
-  box-shadow: 0 12px 32px rgba(229, 184, 87, 0.16);
+  box-shadow: 0 14px 36px rgba(229, 184, 87, 0.2), inset 0 1px 0 rgba(254, 240, 138, 0.18);
+}
+.mode-card:hover::after {
+  opacity: 1;
 }
 .mode-card h3 {
   margin: 0 0 6px;
@@ -260,6 +289,7 @@ html, body, #root {
   background: rgba(244, 63, 94, 0.22);
   color: #fecdd3;
   border-color: rgba(244, 63, 94, 0.6);
+  box-shadow: 0 0 12px rgba(244, 63, 94, 0.26);
 }
 
 .middle-grid {
@@ -331,8 +361,9 @@ html, body, #root {
   min-height: 0;
   overflow: hidden;
   border-radius: 10px;
-  border: 1px solid rgba(56, 189, 248, 0.28);
+  border: 1px solid rgba(229, 184, 87, 0.34);
   background: radial-gradient(ellipse at center, #142238 0%, #09101e 72%, #050912 100%);
+  box-shadow: inset 0 0 42px rgba(2, 6, 23, 0.72), 0 8px 28px rgba(0, 0, 0, 0.48);
 }
 
 .arena-canvas-wrap {
@@ -341,6 +372,13 @@ html, body, #root {
   position: relative;
   width: 100%;
   height: 100%;
+}
+.arena-canvas-wrap::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  box-shadow: inset 0 0 56px rgba(2, 6, 23, 0.65);
 }
 
 .scout-banner {
@@ -537,8 +575,16 @@ html, body, #root {
 .shop-card.unaffordable {
   opacity: 0.62;
 }
+@keyframes upgradePulse {
+  0%, 100% {
+    box-shadow: 0 0 12px rgba(253, 224, 71, 0.45), inset 0 0 8px rgba(253, 224, 71, 0.14);
+  }
+  50% {
+    box-shadow: 0 0 22px rgba(253, 224, 71, 0.85), inset 0 0 14px rgba(253, 224, 71, 0.28);
+  }
+}
 .shop-card.upgrade-glow {
-  box-shadow: 0 0 14px rgba(253, 224, 71, 0.55);
+  animation: upgradePulse 1.8s ease-in-out infinite;
 }
 
 /* ==================== Modals ==================== */

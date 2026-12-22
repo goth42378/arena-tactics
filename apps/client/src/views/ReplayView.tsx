@@ -10,16 +10,19 @@ import {
   verifyAndReplayMatch,
 } from '@arena/replay';
 import { ArenaCanvas } from '../pixi/ArenaCanvas';
+import { soundEngine } from '../audio/soundEngine';
 import {
   ClientSettings,
   deleteReplayFromLibrary,
   loadSavedReplays,
   saveReplayToLibrary,
 } from '../state/settings';
+import { AudioQuickButtons } from '../ui/AudioQuickButtons';
 import { CombatStatsDrawer } from '../ui/CombatStatsDrawer';
 
 interface ReplayViewProps {
   settings: ClientSettings;
+  onUpdateSettings: (next: ClientSettings) => void;
   initialReplay?: MatchReplayFile | null;
   onExitMenu: () => void;
 }
@@ -47,7 +50,7 @@ function formatPlayerTitle(name: string, botId?: string): string {
   return cn ? `${cn} (${name})` : name;
 }
 
-export const ReplayView: React.FC<ReplayViewProps> = ({ settings, initialReplay, onExitMenu }) => {
+export const ReplayView: React.FC<ReplayViewProps> = ({ settings, onUpdateSettings, initialReplay, onExitMenu }) => {
   const [library, setLibrary] = useState<MatchReplayFile[]>(() => loadSavedReplays());
   const [diskReplays, setDiskReplays] = useState<DiskReplayMeta[]>([]);
   const [activeReplay, setActiveReplay] = useState<MatchReplayFile | null>(initialReplay ?? null);
@@ -142,6 +145,12 @@ export const ReplayView: React.FC<ReplayViewProps> = ({ settings, initialReplay,
 
   const currentFrame = verification?.frames[Math.min(frameIdx, Math.max(0, (verification?.frames.length ?? 1) - 1))] ?? null;
   const effectivePov = povId || activeReplay?.players[0]?.playerId || 'p0';
+
+  useEffect(() => {
+    if (currentFrame?.auctionResult) {
+      soundEngine.play('auction_gavel');
+    }
+  }, [currentFrame]);
 
   const currentPairing = useMemo(() => {
     if (!currentFrame) return null;
@@ -245,6 +254,7 @@ export const ReplayView: React.FC<ReplayViewProps> = ({ settings, initialReplay,
           )}
         </div>
         <div className="hud-group">
+          <AudioQuickButtons settings={settings} onChange={onUpdateSettings} />
           <input
             ref={fileInputRef}
             type="file"
@@ -252,14 +262,14 @@ export const ReplayView: React.FC<ReplayViewProps> = ({ settings, initialReplay,
             style={{ display: 'none' }}
             onChange={handleImportFile}
           />
-          <button className="btn btn-cyan btn-sm" onClick={() => fileInputRef.current?.click()}>
+          <button className="btn btn-cyan btn-sm" onClick={() => { soundEngine.play('ui_click'); fileInputRef.current?.click(); }}>
             导入回放 JSON
           </button>
-          <button className="btn btn-gold btn-sm" onClick={generateDemoReplay}>
+          <button className="btn btn-gold btn-sm" onClick={() => { soundEngine.play('ui_click'); generateDemoReplay(); }}>
             一键生成 8-AI 演示回放
           </button>
           {activeReplay && (
-            <button className="btn btn-sm" onClick={() => downloadReplayJson(activeReplay)}>
+            <button className="btn btn-sm" onClick={() => { soundEngine.play('ui_click'); downloadReplayJson(activeReplay); }}>
               导出 JSON
             </button>
           )}

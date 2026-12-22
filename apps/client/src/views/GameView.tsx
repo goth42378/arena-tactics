@@ -20,7 +20,9 @@ import { runAiTurnsForCurrentPhase } from '@arena/ai-sdk';
 import { SEVEN_AI_OPPONENTS } from '@arena/bots';
 import { exportMatchReplay, MatchReplayFile } from '@arena/replay';
 import { ArenaCanvas, ArenaCanvasHandle } from '../pixi/ArenaCanvas';
+import { soundEngine } from '../audio/soundEngine';
 import { COST_COLORS, ClientSettings, saveReplayToLibrary } from '../state/settings';
+import { AudioQuickButtons } from '../ui/AudioQuickButtons';
 import { AuctionModal } from '../ui/AuctionModal';
 import { AugmentModal } from '../ui/AugmentModal';
 import { ChampionArt } from '../ui/ChampionArt';
@@ -29,6 +31,7 @@ import { FloatingTooltip, HoverPayload, computeDisplayUnitStats } from '../ui/Fl
 
 interface GameViewProps {
   settings: ClientSettings;
+  onUpdateSettings: (next: ClientSettings) => void;
   onOpenSettings: () => void;
   onOpenCodex: () => void;
   onExitMenu: () => void;
@@ -91,6 +94,7 @@ function flipCombatPerspective(res: CombatResult): CombatResult {
 
 export const GameView: React.FC<GameViewProps> = ({
   settings,
+  onUpdateSettings,
   onOpenSettings,
   onOpenCodex,
   onExitMenu,
@@ -170,13 +174,43 @@ export const GameView: React.FC<GameViewProps> = ({
         showToast('战斗进行中，请等待结束或点击顶部「跳过回放」后再操作');
         return false;
       }
-      const res = sessionRef.current!.engine.applyAction(HUMAN_ID, action);
+      const eng = sessionRef.current!.engine;
+      const levelBefore = eng.getPlayer(HUMAN_ID)?.level ?? 1;
+      const res = eng.applyAction(HUMAN_ID, action);
       if (!res.ok) {
         showToast(res.reason ?? '操作无效');
         return false;
       }
-      if (res.events && res.events.length > 0) {
-        showToast(res.events.join(' · '));
+      const levelAfter = eng.getPlayer(HUMAN_ID)?.level ?? levelBefore;
+      const evs = res.events ?? [];
+      if (evs.some((e) => e.includes('3★'))) {
+        soundEngine.play('star_up_3');
+      } else if (evs.some((e) => e.includes('2★'))) {
+        soundEngine.play('star_up_2');
+      } else if (levelAfter > levelBefore) {
+        soundEngine.play('level_up');
+      } else if (action.type === 'BUY_SHOP') {
+        soundEngine.play('buy_unit');
+      } else if (action.type === 'SELL_UNIT') {
+        soundEngine.play('sell_unit');
+      } else if (action.type === 'REFRESH_SHOP') {
+        soundEngine.play('refresh_shop');
+      } else if (action.type === 'BUY_XP') {
+        soundEngine.play('buy_xp');
+      } else if (action.type === 'COMBINE_ITEMS' || action.type === 'USE_CONSUMABLE' || action.type === 'REDEEM_MERCHANT') {
+        soundEngine.play('combine_item');
+      } else if (action.type === 'EQUIP_ITEM') {
+        soundEngine.play(evs.some((e) => e.includes('合成')) ? 'combine_item' : 'equip_item');
+      } else if (
+        action.type === 'MOVE_TO_BOARD' ||
+        action.type === 'MOVE_TO_BENCH' ||
+        action.type === 'SWAP_UNITS' ||
+        action.type === 'SET_CONSTRUCT'
+      ) {
+        soundEngine.play('ui_click');
+      }
+      if (evs.length > 0) {
+        showToast(evs.join(' · '));
       } else if (successNote) {
         showToast(successNote);
       }
@@ -272,6 +306,7 @@ export const GameView: React.FC<GameViewProps> = ({
       const sess = sessionRef.current!;
       const eng = sess.engine;
       eng.applyAction(HUMAN_ID, { type: 'CHOOSE_AUGMENT', augmentId });
+      soundEngine.play('augment_pick');
       runAiTurnsForCurrentPhase(eng, sess.botMap, sess.aiRng);
       eng.resolveAugmentPhase();
       showToast(`已选择强化符文：${AUGMENT_BY_ID[augmentId]?.name ?? augmentId}`);
@@ -287,9 +322,11 @@ export const GameView: React.FC<GameViewProps> = ({
       const sess = sessionRef.current!;
       const eng = sess.engine;
       eng.applyAction(HUMAN_ID, { type: 'SUBMIT_AUCTION_BID', lotIndex, amount });
+      soundEngine.play('auction_bid');
       runAiTurnsForCurrentPhase(eng, sess.botMap, sess.aiRng);
       const res = eng.resolveAuctionPhase();
       setAuctionReveal(res);
+      window.setTimeout(() => soundEngine.play('auction_gavel'), 160);
       refresh();
     },
     [refresh]
@@ -664,13 +701,14 @@ export const GameView: React.FC<GameViewProps> = ({
         </div>
 
         <div className="hud-group">
+          <AudioQuickButtons settings={settings} onChange={onUpdateSettings} />
           <span className="pill" title="本局确定性随机种子">
             Seed #{engine.seed}
           </span>
-          <button className="btn btn-sm" onClick={onOpenCodex}>
+          <button className="btn btn-sm" onClick={() => { soundEngine.play('ui_click'); onOpenCodex(); }}>
             图鉴
           </button>
-          <button className="btn btn-sm" onClick={onOpenSettings}>
+          <button className="btn btn-sm" onClick={() => { soundEngine.play('ui_click'); onOpenSettings(); }}>
             设置
           </button>
         </div>
