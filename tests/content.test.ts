@@ -64,7 +64,7 @@ describe('Season 1 Content Integrity', () => {
   });
 
   it('enforces exact pool sizes and economy constants in rules config', () => {
-    expect(SEASON1_RULES.poolSizesByCost).toEqual({ '1': 36, '2': 30, '3': 24, '4': 16, '5': 10 });
+    expect(SEASON1_RULES.poolSizesByCost).toEqual({ '1': 36, '2': 30, '3': 24, '4': 16, '5': 9 });
     expect(SEASON1_RULES.board.benchSize).toBe(10);
     expect(SEASON1_RULES.board.playerRows).toBe(4);
     expect(SEASON1_RULES.board.cols).toBe(7);

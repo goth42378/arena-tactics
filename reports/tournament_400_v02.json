@@ -1,0 +1,698 @@
+{
+  "games": 400,
+  "elapsedSec": 113.77,
+  "avgRounds": 30.77,
+  "poolConservationRatePct": 100,
+  "auctionStats": {
+    "avgLotsPerGame": 11.78,
+    "unsoldRatePct": 25.44,
+    "avgPaidPerSoldLot": 12.52,
+    "avgTopPlayerSharePct": 28.79
+  },
+  "botLeaderboard": [
+    {
+      "botId": "expedition",
+      "botName": "AI-04 远征者",
+      "games": 400,
+      "avgPlacement": 3.55,
+      "top4RatePct": 68.5,
+      "winRatePct": 26,
+      "eighthRatePct": 7,
+      "avgElimRound": 27.02,
+      "avgLevel": 8.4,
+      "avgFinalGold": 6.57,
+      "avgRollGold": 43.3,
+      "avgXpGold": 74.21,
+      "avgAuctionSpent": 9.04,
+      "avgAuctionWins": 0.99,
+      "avgCraftedItems": 6.11,
+      "avgThreeStars": 0.05,
+      "avgDecisionMs": 5.84,
+      "fallbacks": 0
+    },
+    {
+      "botId": "collector",
+      "botName": "AI-05 收藏家",
+      "games": 400,
+      "avgPlacement": 4.1,
+      "top4RatePct": 57.25,
+      "winRatePct": 14.5,
+      "eighthRatePct": 10.5,
+      "avgElimRound": 25.89,
+      "avgLevel": 7.43,
+      "avgFinalGold": 6.15,
+      "avgRollGold": 66.84,
+      "avgXpGold": 36.47,
+      "avgAuctionSpent": 15.13,
+      "avgAuctionWins": 1.27,
+      "avgCraftedItems": 6.05,
+      "avgThreeStars": 0.08,
+      "avgDecisionMs": 6.72,
+      "fallbacks": 0
+    },
+    {
+      "botId": "conqueror",
+      "botName": "AI-02 征服者",
+      "games": 400,
+      "avgPlacement": 4.13,
+      "top4RatePct": 60.25,
+      "winRatePct": 12,
+      "eighthRatePct": 6.75,
+      "avgElimRound": 26.14,
+      "avgLevel": 7.41,
+      "avgFinalGold": 3.83,
+      "avgRollGold": 66.27,
+      "avgXpGold": 36.36,
+      "avgAuctionSpent": 8.3,
+      "avgAuctionWins": 0.81,
+      "avgCraftedItems": 5.88,
+      "avgThreeStars": 0.1,
+      "avgDecisionMs": 6.12,
+      "fallbacks": 0
+    },
+    {
+      "botId": "baseline_balanced",
+      "botName": "AI-BASE 均衡基准",
+      "games": 400,
+      "avgPlacement": 4.46,
+      "top4RatePct": 50.75,
+      "winRatePct": 11,
+      "eighthRatePct": 11.5,
+      "avgElimRound": 25.21,
+      "avgLevel": 7.42,
+      "avgFinalGold": 10.14,
+      "avgRollGold": 74.81,
+      "avgXpGold": 34.7,
+      "avgAuctionSpent": 9.13,
+      "avgAuctionWins": 0.98,
+      "avgCraftedItems": 5.83,
+      "avgThreeStars": 0.13,
+      "avgDecisionMs": 6.61,
+      "fallbacks": 0
+    },
+    {
+      "botId": "tactician",
+      "botName": "AI-07 战术家",
+      "games": 400,
+      "avgPlacement": 4.48,
+      "top4RatePct": 50.25,
+      "winRatePct": 11,
+      "eighthRatePct": 9.25,
+      "avgElimRound": 25.3,
+      "avgLevel": 7.39,
+      "avgFinalGold": 8.29,
+      "avgRollGold": 69.97,
+      "avgXpGold": 31.31,
+      "avgAuctionSpent": 14.45,
+      "avgAuctionWins": 1.15,
+      "avgCraftedItems": 5.66,
+      "avgThreeStars": 0.07,
+      "avgDecisionMs": 16.17,
+      "fallbacks": 0
+    },
+    {
+      "botId": "econ_keeper",
+      "botName": "AI-01 守财者",
+      "games": 400,
+      "avgPlacement": 4.51,
+      "top4RatePct": 51.25,
+      "winRatePct": 12,
+      "eighthRatePct": 15,
+      "avgElimRound": 25.18,
+      "avgLevel": 7.78,
+      "avgFinalGold": 11.85,
+      "avgRollGold": 72.19,
+      "avgXpGold": 49.63,
+      "avgAuctionSpent": 5.64,
+      "avgAuctionWins": 0.6,
+      "avgCraftedItems": 5.65,
+      "avgThreeStars": 0.14,
+      "avgDecisionMs": 6.68,
+      "fallbacks": 0
+    },
+    {
+      "botId": "auction_master",
+      "botName": "AI-06 竞拍大师",
+      "games": 400,
+      "avgPlacement": 4.62,
+      "top4RatePct": 44.25,
+      "winRatePct": 12.5,
+      "eighthRatePct": 12.25,
+      "avgElimRound": 24.91,
+      "avgLevel": 7.33,
+      "avgFinalGold": 10.86,
+      "avgRollGold": 57.37,
+      "avgXpGold": 31.42,
+      "avgAuctionSpent": 27.46,
+      "avgAuctionWins": 2.09,
+      "avgCraftedItems": 6.25,
+      "avgThreeStars": 0.1,
+      "avgDecisionMs": 5.88,
+      "fallbacks": 0
+    },
+    {
+      "botId": "star_chaser",
+      "botName": "AI-03 追星者",
+      "games": 400,
+      "avgPlacement": 6.15,
+      "top4RatePct": 17.5,
+      "winRatePct": 1,
+      "eighthRatePct": 27.75,
+      "avgElimRound": 21.94,
+      "avgLevel": 6.12,
+      "avgFinalGold": 15.13,
+      "avgRollGold": 81.54,
+      "avgXpGold": 3.34,
+      "avgAuctionSpent": 6.07,
+      "avgAuctionWins": 0.88,
+      "avgCraftedItems": 4.92,
+      "avgThreeStars": 0.12,
+      "avgDecisionMs": 7.03,
+      "fallbacks": 0
+    }
+  ],
+  "traitStats": [
+    {
+      "traitId": "priest",
+      "traitName": "祭司",
+      "kind": "class",
+      "picks": 637,
+      "pickRatePct": 19.91,
+      "avgPlacement": 3.82,
+      "top4RatePct": 62.95,
+      "winRatePct": 20.88
+    },
+    {
+      "traitId": "sky_hunters",
+      "traitName": "苍穹猎团",
+      "kind": "faction",
+      "picks": 596,
+      "pickRatePct": 18.63,
+      "avgPlacement": 3.85,
+      "top4RatePct": 62.25,
+      "winRatePct": 18.29
+    },
+    {
+      "traitId": "blademaster",
+      "traitName": "剑士",
+      "kind": "class",
+      "picks": 958,
+      "pickRatePct": 29.94,
+      "avgPlacement": 3.91,
+      "top4RatePct": 61.8,
+      "winRatePct": 16.49
+    },
+    {
+      "traitId": "vanguard",
+      "traitName": "重卫",
+      "kind": "class",
+      "picks": 1644,
+      "pickRatePct": 51.38,
+      "avgPlacement": 4,
+      "top4RatePct": 59.49,
+      "winRatePct": 17.4
+    },
+    {
+      "traitId": "clockwork_forge",
+      "traitName": "铸械工坊",
+      "kind": "faction",
+      "picks": 1298,
+      "pickRatePct": 40.56,
+      "avgPlacement": 4.14,
+      "top4RatePct": 57.24,
+      "winRatePct": 13.25
+    },
+    {
+      "traitId": "ranger",
+      "traitName": "游侠",
+      "kind": "class",
+      "picks": 1153,
+      "pickRatePct": 36.03,
+      "avgPlacement": 4.18,
+      "top4RatePct": 55.25,
+      "winRatePct": 14.22
+    },
+    {
+      "traitId": "crimson_empire",
+      "traitName": "赤锋帝国",
+      "kind": "faction",
+      "picks": 1695,
+      "pickRatePct": 52.97,
+      "avgPlacement": 4.21,
+      "top4RatePct": 54.75,
+      "winRatePct": 15.22
+    },
+    {
+      "traitId": "emerald_grove",
+      "traitName": "翡翠森域",
+      "kind": "faction",
+      "picks": 1793,
+      "pickRatePct": 56.03,
+      "avgPlacement": 4.27,
+      "top4RatePct": 53.76,
+      "winRatePct": 14.56
+    },
+    {
+      "traitId": "shadowblade",
+      "traitName": "影刃",
+      "kind": "class",
+      "picks": 728,
+      "pickRatePct": 22.75,
+      "avgPlacement": 4.28,
+      "top4RatePct": 54.26,
+      "winRatePct": 14.15
+    },
+    {
+      "traitId": "gold_sail_guild",
+      "traitName": "金帆商会",
+      "kind": "faction",
+      "picks": 288,
+      "pickRatePct": 9,
+      "avgPlacement": 4.4,
+      "top4RatePct": 51.74,
+      "winRatePct": 13.54
+    },
+    {
+      "traitId": "mage",
+      "traitName": "法师",
+      "kind": "class",
+      "picks": 311,
+      "pickRatePct": 9.72,
+      "avgPlacement": 4.41,
+      "top4RatePct": 50.8,
+      "winRatePct": 15.43
+    },
+    {
+      "traitId": "warlock",
+      "traitName": "术士",
+      "kind": "class",
+      "picks": 994,
+      "pickRatePct": 31.06,
+      "avgPlacement": 4.41,
+      "top4RatePct": 53.02,
+      "winRatePct": 12.68
+    },
+    {
+      "traitId": "night_pact",
+      "traitName": "夜幕契约",
+      "kind": "faction",
+      "picks": 876,
+      "pickRatePct": 27.38,
+      "avgPlacement": 4.52,
+      "top4RatePct": 50.11,
+      "winRatePct": 12.1
+    },
+    {
+      "traitId": "nether_court",
+      "traitName": "幽冥王庭",
+      "kind": "faction",
+      "picks": 489,
+      "pickRatePct": 15.28,
+      "avgPlacement": 4.62,
+      "top4RatePct": 47.65,
+      "winRatePct": 10.84
+    },
+    {
+      "traitId": "brawler",
+      "traitName": "斗士",
+      "kind": "class",
+      "picks": 960,
+      "pickRatePct": 30,
+      "avgPlacement": 4.74,
+      "top4RatePct": 45.42,
+      "winRatePct": 9.69
+    },
+    {
+      "traitId": "astral_council",
+      "traitName": "星环议会",
+      "kind": "faction",
+      "picks": 765,
+      "pickRatePct": 23.91,
+      "avgPlacement": 4.86,
+      "top4RatePct": 42.75,
+      "winRatePct": 10.59
+    }
+  ],
+  "championStats": [
+    {
+      "championId": "chuanyun",
+      "championName": "穿云",
+      "cost": 4,
+      "picks": 357,
+      "avgPlacement": 2.88,
+      "top4RatePct": 80.11,
+      "winRatePct": 33.05
+    },
+    {
+      "championId": "zhanwang",
+      "championName": "战王",
+      "cost": 5,
+      "picks": 64,
+      "avgPlacement": 3.05,
+      "top4RatePct": 75,
+      "winRatePct": 39.06
+    },
+    {
+      "championId": "tiexue",
+      "championName": "铁血统领",
+      "cost": 4,
+      "picks": 522,
+      "avgPlacement": 3.25,
+      "top4RatePct": 72.22,
+      "winRatePct": 30.08
+    },
+    {
+      "championId": "yexiao",
+      "championName": "夜枭",
+      "cost": 4,
+      "picks": 354,
+      "avgPlacement": 3.5,
+      "top4RatePct": 68.93,
+      "winRatePct": 24.01
+    },
+    {
+      "championId": "gushu",
+      "championName": "古树",
+      "cost": 4,
+      "picks": 681,
+      "avgPlacement": 3.51,
+      "top4RatePct": 68.72,
+      "winRatePct": 24.08
+    },
+    {
+      "championId": "minghuang",
+      "championName": "冥皇",
+      "cost": 5,
+      "picks": 30,
+      "avgPlacement": 3.53,
+      "top4RatePct": 70,
+      "winRatePct": 20
+    },
+    {
+      "championId": "xingzhu",
+      "championName": "星主",
+      "cost": 5,
+      "picks": 50,
+      "avgPlacement": 3.58,
+      "top4RatePct": 70,
+      "winRatePct": 22
+    },
+    {
+      "championId": "lianjinshi",
+      "championName": "炼金师",
+      "cost": 4,
+      "picks": 284,
+      "avgPlacement": 3.8,
+      "top4RatePct": 61.97,
+      "winRatePct": 23.24
+    },
+    {
+      "championId": "tiangong",
+      "championName": "天工",
+      "cost": 4,
+      "picks": 711,
+      "avgPlacement": 3.88,
+      "top4RatePct": 61.32,
+      "winRatePct": 18.57
+    },
+    {
+      "championId": "fengji",
+      "championName": "风棘",
+      "cost": 3,
+      "picks": 830,
+      "avgPlacement": 3.89,
+      "top4RatePct": 61.81,
+      "winRatePct": 15.66
+    },
+    {
+      "championId": "feisun",
+      "championName": "飞隼",
+      "cost": 3,
+      "picks": 601,
+      "avgPlacement": 4.02,
+      "top4RatePct": 58.57,
+      "winRatePct": 15.14
+    },
+    {
+      "championId": "luming",
+      "championName": "鹿鸣",
+      "cost": 3,
+      "picks": 647,
+      "avgPlacement": 4.05,
+      "top4RatePct": 56.88,
+      "winRatePct": 17.16
+    },
+    {
+      "championId": "tielei",
+      "championName": "铁垒",
+      "cost": 1,
+      "picks": 709,
+      "avgPlacement": 4.09,
+      "top4RatePct": 59.1,
+      "winRatePct": 16.08
+    },
+    {
+      "championId": "yueshi",
+      "championName": "月蚀",
+      "cost": 4,
+      "picks": 348,
+      "avgPlacement": 4.11,
+      "top4RatePct": 57.47,
+      "winRatePct": 16.67
+    },
+    {
+      "championId": "fenfeng",
+      "championName": "焚锋",
+      "cost": 3,
+      "picks": 787,
+      "avgPlacement": 4.12,
+      "top4RatePct": 57.43,
+      "winRatePct": 14.36
+    },
+    {
+      "championId": "yenu",
+      "championName": "夜弩",
+      "cost": 3,
+      "picks": 664,
+      "avgPlacement": 4.13,
+      "top4RatePct": 56.17,
+      "winRatePct": 13.4
+    },
+    {
+      "championId": "maoding",
+      "championName": "铆钉",
+      "cost": 1,
+      "picks": 751,
+      "avgPlacement": 4.13,
+      "top4RatePct": 57.52,
+      "winRatePct": 14.65
+    },
+    {
+      "championId": "cihe",
+      "championName": "磁核",
+      "cost": 3,
+      "picks": 676,
+      "avgPlacement": 4.15,
+      "top4RatePct": 58.43,
+      "winRatePct": 13.91
+    },
+    {
+      "championId": "shuangya",
+      "championName": "双牙",
+      "cost": 3,
+      "picks": 597,
+      "avgPlacement": 4.2,
+      "top4RatePct": 56.78,
+      "winRatePct": 13.9
+    },
+    {
+      "championId": "chiyu",
+      "championName": "赤羽",
+      "cost": 2,
+      "picks": 1062,
+      "avgPlacement": 4.3,
+      "top4RatePct": 53.3,
+      "winRatePct": 14.22
+    },
+    {
+      "championId": "huoyao",
+      "championName": "火药",
+      "cost": 1,
+      "picks": 571,
+      "avgPlacement": 4.3,
+      "top4RatePct": 54.47,
+      "winRatePct": 13.13
+    },
+    {
+      "championId": "fengxing",
+      "championName": "风行",
+      "cost": 2,
+      "picks": 626,
+      "avgPlacement": 4.31,
+      "top4RatePct": 54.63,
+      "winRatePct": 13.1
+    },
+    {
+      "championId": "huochong",
+      "championName": "火铳",
+      "cost": 2,
+      "picks": 818,
+      "avgPlacement": 4.41,
+      "top4RatePct": 50.98,
+      "winRatePct": 11.86
+    },
+    {
+      "championId": "bailing",
+      "championName": "白翎",
+      "cost": 1,
+      "picks": 372,
+      "avgPlacement": 4.42,
+      "top4RatePct": 51.61,
+      "winRatePct": 10.22
+    },
+    {
+      "championId": "hundeng",
+      "championName": "魂灯",
+      "cost": 2,
+      "picks": 529,
+      "avgPlacement": 4.43,
+      "top4RatePct": 51.23,
+      "winRatePct": 12.48
+    },
+    {
+      "championId": "zhougu",
+      "championName": "咒骨",
+      "cost": 3,
+      "picks": 587,
+      "avgPlacement": 4.48,
+      "top4RatePct": 51.28,
+      "winRatePct": 11.07
+    },
+    {
+      "championId": "yanmu",
+      "championName": "岩木",
+      "cost": 2,
+      "picks": 888,
+      "avgPlacement": 4.51,
+      "top4RatePct": 49.32,
+      "winRatePct": 12.61
+    },
+    {
+      "championId": "tongquan",
+      "championName": "铜拳",
+      "cost": 2,
+      "picks": 832,
+      "avgPlacement": 4.54,
+      "top4RatePct": 49.04,
+      "winRatePct": 11.54
+    },
+    {
+      "championId": "dutu",
+      "championName": "赌徒",
+      "cost": 2,
+      "picks": 573,
+      "avgPlacement": 4.61,
+      "top4RatePct": 47.99,
+      "winRatePct": 11.17
+    },
+    {
+      "championId": "qingzhi",
+      "championName": "青枝",
+      "cost": 2,
+      "picks": 846,
+      "avgPlacement": 4.62,
+      "top4RatePct": 46.81,
+      "winRatePct": 10.99
+    },
+    {
+      "championId": "shuishou",
+      "championName": "水手",
+      "cost": 1,
+      "picks": 539,
+      "avgPlacement": 4.65,
+      "top4RatePct": 47.68,
+      "winRatePct": 10.39
+    },
+    {
+      "championId": "liuguang",
+      "championName": "流光",
+      "cost": 3,
+      "picks": 518,
+      "avgPlacement": 4.7,
+      "top4RatePct": 46.33,
+      "winRatePct": 10.62
+    },
+    {
+      "championId": "taiwei",
+      "championName": "苔卫",
+      "cost": 1,
+      "picks": 1055,
+      "avgPlacement": 4.75,
+      "top4RatePct": 45.31,
+      "winRatePct": 9.19
+    },
+    {
+      "championId": "huiya",
+      "championName": "灰牙",
+      "cost": 1,
+      "picks": 658,
+      "avgPlacement": 4.84,
+      "top4RatePct": 43.77,
+      "winRatePct": 8.51
+    },
+    {
+      "championId": "guzu",
+      "championName": "骨卒",
+      "cost": 1,
+      "picks": 535,
+      "avgPlacement": 4.87,
+      "top4RatePct": 42.62,
+      "winRatePct": 8.97
+    },
+    {
+      "championId": "xingfu",
+      "championName": "星缚",
+      "cost": 2,
+      "picks": 541,
+      "avgPlacement": 5.06,
+      "top4RatePct": 40.11,
+      "winRatePct": 7.95
+    },
+    {
+      "championId": "duya",
+      "championName": "毒鸦",
+      "cost": 2,
+      "picks": 559,
+      "avgPlacement": 5.1,
+      "top4RatePct": 40.07,
+      "winRatePct": 8.94
+    },
+    {
+      "championId": "yinling",
+      "championName": "银铃",
+      "cost": 1,
+      "picks": 399,
+      "avgPlacement": 5.11,
+      "top4RatePct": 38.6,
+      "winRatePct": 9.27
+    },
+    {
+      "championId": "heiyu",
+      "championName": "黑羽",
+      "cost": 1,
+      "picks": 434,
+      "avgPlacement": 5.16,
+      "top4RatePct": 38.48,
+      "winRatePct": 6.91
+    },
+    {
+      "championId": "xinghuo",
+      "championName": "星火",
+      "cost": 1,
+      "picks": 319,
+      "avgPlacement": 5.43,
+      "top4RatePct": 32.29,
+      "winRatePct": 6.27
+    }
+  ]
+}

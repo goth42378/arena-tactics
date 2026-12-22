@@ -167,7 +167,8 @@ export function generateAuctionLots(
       reservePrice: 7,
       amount: 1,
     });
-    const champ = pickChampionByCosts([5, 4]);
+    // V0.2: Stage 4-4 caps champion lot to 4-cost; 5-cost legendary lots begin at Stage 5-4
+    const champ = pickChampionByCosts([4]);
     if (champ) {
       lots.push({
         lotIndex: 2,

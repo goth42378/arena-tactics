@@ -55,8 +55,8 @@ interface TeamCombatState {
   lastFieldMedicTick: number;
 }
 
-const STAR_HP_MULT: Record<1 | 2 | 3, number> = { 1: 1.0, 2: 1.8, 3: 3.24 };
-const STAR_AD_MULT: Record<1 | 2 | 3, number> = { 1: 1.0, 2: 1.55, 3: 2.4 };
+const STAR_HP_MULT: Record<1 | 2 | 3, number> = { 1: 1.0, 2: 1.8, 3: 3.65 };
+const STAR_AD_MULT: Record<1 | 2 | 3, number> = { 1: 1.0, 2: 1.55, 3: 2.75 };
 
 export function computeBoardTraits(units: readonly UnitInstance[]): Record<string, number> {
   const seenChamps = new Set<string>();
@@ -290,9 +290,9 @@ export function simulateCombat(
         }
       }
       if (ts.augments.has('aug_low_cost_miracle') && def.cost <= 2 && inst.star === 3) {
-        hpMultPct += 0.30;
-        ad *= 1.30;
-        ap += 30;
+        hpMultPct += 0.38;
+        ad *= 1.38;
+        ap += 38;
       }
       if (ts.augments.has('aug_united_banners')) {
         ad += activeTraitCount * 4;
@@ -642,7 +642,7 @@ export function simulateCombat(
       let amp = 1 + attacker.damageAmp + attacker.sumTimedBuff('dmg_amp', nowSec) + attacker.crimsonStacks * 0.01 + attacker.lethalTempoStacks * 0.02;
       if (attacker.championId === 'zhanwang') {
         const missingSteps = Math.floor(((1 - attacker.hp / Math.max(1, attacker.maxHp)) * 100) / 10);
-        amp += missingSteps * 0.06;
+        amp += missingSteps * 0.05;
       }
       // F04 Night Pact prey amp
       const nightBp = attacker.hasTrait('night_pact') ? getActiveBreakpoint('night_pact', ats.traits.night_pact ?? 0) : null;
@@ -714,9 +714,9 @@ export function simulateCombat(
       target.damageTaken += finalDmg;
       if (!target.isSummon) attacker.damagedEnemies.add(target.uid);
 
-      // Mana gained from taking damage (standard 1% pre-mit + 6% post-mit, capped per hit)
+      // Mana gained from taking damage (s1-v0.2: capped at 16 per hit so late-game AOE doesn't chain-wipe in 4s)
       if (target.manaLockUntil <= nowSec && target.maxMana < 900) {
-        let manaGain = Math.min(28, preMit * 0.01 + finalDmg * 0.06);
+        let manaGain = Math.min(16, preMit * 0.008 + finalDmg * 0.042);
         if (target.hasItem('serene_cowl') && target.startPos.row >= 3 && target.startPos.row <= 4) {
           manaGain += 4;
         }
@@ -991,7 +991,7 @@ export function simulateCombat(
   };
 
   // ==================== 3. Main Fixed-Timestep Simulation Loop (20 Hz) ====================
-  const performBasicAttack = (attacker: CombatUnit, target: CombatUnit, isExtraShot = false) => {
+  const performBasicAttack = (attacker: CombatUnit, target: CombatUnit, isExtraShot = false, extraShotMult = 0.78) => {
     if (!attacker.alive || !target.alive) return;
     attacker.attackCount++;
     if (attacker.timeToFirstAttackSec === null) {
@@ -1000,7 +1000,7 @@ export function simulateCombat(
     }
 
     const ad = attacker.getEffectiveAd(nowSec);
-    const dmgScale = isExtraShot ? 0.78 : 1.0;
+    const dmgScale = isExtraShot ? extraShotMult : 1.0;
 
     pushEvent({
       kind: attacker.range > 1 ? 'projectile' : 'attack',
@@ -1090,7 +1090,7 @@ export function simulateCombat(
     if (!isExtraShot) {
       const rangBp = attacker.hasTrait('ranger') ? getActiveBreakpoint('ranger', teamStates[attacker.team].traits.ranger ?? 0) : null;
       if (rangBp && rangBp.params.extraShotEvery > 0 && attacker.attackCount % rangBp.params.extraShotEvery === 0 && target.alive) {
-        performBasicAttack(attacker, target, true);
+        performBasicAttack(attacker, target, true, rangBp.params.extraShotMult ?? 0.78);
       }
     }
   };
@@ -1169,8 +1169,10 @@ export function simulateCombat(
         const cell = grid.findNearestFreeHex(u.pos, 3) ?? grid.findNearestFreeHex({ row: u.team === 0 ? 5 : 2, col: 3 }, 4);
         u.reviving = false;
         if (cell) {
+          const netherBp = getActiveBreakpoint('nether_court', teamStates[u.team].traits.nether_court ?? 0);
+          const revPct = netherBp?.params.reviveHpPct ?? 0.45;
           u.alive = true;
-          u.hp = Math.max(1, Math.round(u.maxHp * 0.35));
+          u.hp = Math.max(1, Math.round(u.maxHp * revPct));
           u.mana = Math.min(u.maxMana, u.maxMana * 0.3);
           u.pos = cell;
           u.shields = [];

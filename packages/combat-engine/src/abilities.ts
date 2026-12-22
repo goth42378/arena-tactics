@@ -169,7 +169,7 @@ export function executeChampionAbility(unit: CombatUnit, primaryTarget: CombatUn
           a.addTimedBuff('ad_pct', 0.2, 5, now);
         }
       }
-      const missingBonus = 1 + (1 - unit.hp / Math.max(1, unit.maxHp)) * 0.6;
+      const missingBonus = 1 + (1 - unit.hp / Math.max(1, unit.maxHp)) * 0.5;
       const hits = enemies.filter((e) => hexDistance(unit.pos, e.pos) <= 2);
       for (const e of hits) {
         host.dealDamage(unit, e, (v1 + ad * 1.2) * missingBonus * castBoost, 'physical', { isAbility: true, label: '不屈战旗' });
@@ -220,7 +220,7 @@ export function executeChampionAbility(unit: CombatUnit, primaryTarget: CombatUn
       for (const e of enemies) {
         if (hexDistance(center.pos, e.pos) <= 2) {
           host.dealDamage(unit, e, v1 * apMult * castBoost, 'magic', { isAbility: true, label: '月落' });
-          host.applySilence(unit, e, 1.5);
+          host.applySilence(unit, e, 1.25);
         }
       }
       break;
@@ -235,7 +235,9 @@ export function executeChampionAbility(unit: CombatUnit, primaryTarget: CombatUn
         }
       }
       for (const a of allies) {
-        a.nextCastBonusAmp = Math.max(a.nextCastBonusAmp, v2);
+        if (hexDistance(unit.pos, a.pos) <= 2) {
+          a.nextCastBonusAmp = Math.max(a.nextCastBonusAmp, v2);
+        }
       }
       break;
     }
@@ -348,14 +350,20 @@ export function executeChampionAbility(unit: CombatUnit, primaryTarget: CombatUn
       break;
     }
     case 'yexiao_execute': {
-      unit.untargetableUntil = now + 0.5;
+      unit.untargetableUntil = now + 0.75;
       const prey = [...enemies].sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
       if (!prey) break;
       const slot = host.grid.findNearestFreeHex(prey.pos, 1, unit.uid);
       if (slot) host.repositionUnit(unit, slot, '猎杀突进');
-      host.dealDamage(unit, prey, (v1 + ad * 1.25) * castBoost, 'physical', { isAbility: true, label: '猎杀时刻' });
+      host.dealDamage(unit, prey, (v1 + ad * 1.45) * castBoost, 'physical', { isAbility: true, label: '猎杀时刻' });
+      let executed = !prey.alive;
       if (prey.alive && prey.hp / prey.maxHp <= v2) {
         host.dealDamage(unit, prey, prey.hp + prey.getTotalShield(now) + 100, 'true', { isAbility: true, canCrit: false, label: '暗影斩杀!' });
+        executed = !prey.alive;
+      }
+      if (executed && unit.alive) {
+        host.healUnit(unit, unit, unit.maxHp * 0.20, '猎杀回血');
+        if (unit.maxMana < 900) unit.mana = Math.min(unit.maxMana, unit.mana + 15);
       }
       break;
     }
@@ -463,12 +471,12 @@ export function executeChampionAbility(unit: CombatUnit, primaryTarget: CombatUn
         const proj = er * nr + ec * nc;
         if (proj <= 0) return false;
         const perp = Math.abs(er * nc - ec * nr);
-        return perp <= 0.85;
+        return perp <= 1.15;
       });
       const list = pierced.length > 0 ? pierced : [target];
       for (const e of list) {
         host.applyResistShred(unit, e, 0.25, 0, 4);
-        host.dealDamage(unit, e, (v1 + ad * 1.2) * castBoost, 'physical', { isAbility: true, label: '贯穿箭' });
+        host.dealDamage(unit, e, (v1 + ad * 1.45) * castBoost, 'physical', { isAbility: true, label: '贯穿箭' });
       }
       break;
     }
@@ -501,7 +509,7 @@ export function executeChampionAbility(unit: CombatUnit, primaryTarget: CombatUn
     case 'minghuang_wraith': {
       const center = findDensestEnemyCenter(enemies, 2);
       if (!center) break;
-      const totalDead = Math.min(10, host.getNonSummonDeathCount());
+      const totalDead = Math.min(8, host.getNonSummonDeathCount());
       const mult = 1 + totalDead * v2;
       for (const e of enemies) {
         if (hexDistance(center.pos, e.pos) <= 2) {

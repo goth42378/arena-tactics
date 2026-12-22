@@ -37,7 +37,7 @@ export const AUGMENTS: AugmentDefinition[] = [
 
   // ==================== 12 Trait / Build / Emblem Augments ====================
   { id: 'aug_lone_wolf', name: '独行侠', tier: 2, category: 'trait_build', description: '未激活自身阵营羁绊的友方棋子获得+25%最大生命值与+25%攻击速度。', params: { loneHpPct: 0.25, loneAs: 0.25 } },
-  { id: 'aug_low_cost_miracle', name: '低费奇迹', tier: 2, category: 'trait_build', description: '我方所有1费与2费三星棋子获得+30%最大生命、+30%攻击力与+30法强。', params: { hpPct: 0.30, adPct: 0.30, apBonus: 30 } },
+  { id: 'aug_low_cost_miracle', name: '低费奇迹', tier: 2, category: 'trait_build', description: '我方所有1费与2费三星棋子获得+38%最大生命、+38%攻击力与+38法强。', params: { hpPct: 0.38, adPct: 0.38, apBonus: 38 } },
   { id: 'aug_dual_crimson', name: '双重身份：赤锋', tier: 3, category: 'trait_build', grantsTraitEmblem: 'crimson_empire', description: '立即获得1枚【赤锋帝国纹章】与1件随机散件。', params: { randomComponents: 1 } },
   { id: 'aug_dual_astral', name: '双重身份：星环', tier: 3, category: 'trait_build', grantsTraitEmblem: 'astral_council', description: '立即获得1枚【星环议会纹章】与1件随机散件。', params: { randomComponents: 1 } },
   { id: 'aug_dual_emerald', name: '双重身份：翡翠', tier: 3, category: 'trait_build', grantsTraitEmblem: 'emerald_grove', description: '立即获得1枚【翡翠森域纹章】与1件随机散件。', params: { randomComponents: 1 } },

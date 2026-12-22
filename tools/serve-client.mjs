@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, '..');
 const distDir = path.resolve(repoRoot, 'apps/client/dist');
+const replaysDir = path.resolve(repoRoot, 'replays');
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -46,6 +47,50 @@ if (!fs.existsSync(path.join(distDir, 'index.html'))) {
 
 const server = http.createServer((req, res) => {
   const rawUrl = (req.url || '/').split('?')[0];
+
+  // Read-only list of local replay JSONs in repoRoot/replays/
+  if (rawUrl === '/api/replays') {
+    const items = [];
+    if (fs.existsSync(replaysDir)) {
+      for (const name of fs.readdirSync(replaysDir).filter((f) => f.endsWith('.json')).sort()) {
+        try {
+          const full = path.join(replaysDir, name);
+          const parsed = JSON.parse(fs.readFileSync(full, 'utf8'));
+          const champ = parsed?.finalStandings?.[0];
+          items.push({
+            filename: name,
+            matchId: parsed.matchId || name,
+            seed: parsed.seed ?? 0,
+            rounds: parsed.roundHashes?.length ?? 0,
+            champion: champ?.name ?? '',
+            championBotId: champ?.botId ?? '',
+            championHp: champ?.hp ?? 0,
+            finalRoundKey: parsed.roundHashes?.[parsed.roundHashes.length - 1]?.roundKey ?? '',
+          });
+        } catch {
+          // skip unreadable json
+        }
+      }
+    }
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-cache' });
+    res.end(JSON.stringify(items));
+    return;
+  }
+
+  // Read-only serving of /replays/<file>.json
+  if (rawUrl.startsWith('/replays/')) {
+    const base = path.basename(decodeURIComponent(rawUrl.slice('/replays/'.length)));
+    const target = path.resolve(replaysDir, base);
+    if (!base.endsWith('.json') || !target.startsWith(replaysDir) || !fs.existsSync(target)) {
+      res.writeHead(404);
+      res.end('Replay not found');
+      return;
+    }
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-cache' });
+    fs.createReadStream(target).pipe(res);
+    return;
+  }
+
   let relPath = rawUrl === '/' ? 'index.html' : decodeURIComponent(rawUrl).replace(/^\/+/, '');
   const fullPath = path.resolve(distDir, relPath);
 
