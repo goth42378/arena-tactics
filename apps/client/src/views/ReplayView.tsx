@@ -21,6 +21,7 @@ import {
 import { AudioQuickButtons } from '../ui/AudioQuickButtons';
 import { CombatStatsDrawer } from '../ui/CombatStatsDrawer';
 import { FloatingTooltip, HoverPayload } from '../ui/FloatingTooltip';
+import { SpectatorBottomDock } from '../ui/SpectatorBottomDock';
 import { UnitInspectorCard } from '../ui/UnitInspectorCard';
 
 interface ReplayViewProps {
@@ -150,6 +151,10 @@ export const ReplayView: React.FC<ReplayViewProps> = ({ settings, onUpdateSettin
 
   const currentFrame = verification?.frames[Math.min(frameIdx, Math.max(0, (verification?.frames.length ?? 1) - 1))] ?? null;
   const effectivePov = povId || activeReplay?.players[0]?.playerId || 'p0';
+  const povSnapshot = useMemo(() => {
+    if (!currentFrame) return null;
+    return currentFrame.snapshotBeforeResolve.players.find((p) => p.playerId === effectivePov) ?? null;
+  }, [currentFrame, effectivePov]);
 
   useEffect(() => {
     setHoverPayload(null);
@@ -239,7 +244,10 @@ export const ReplayView: React.FC<ReplayViewProps> = ({ settings, onUpdateSettin
   };
 
   return (
-    <div className="game-layout" style={{ gridTemplateRows: '48px minmax(0, 1fr)' }}>
+    <div
+      className="game-layout"
+      style={{ gridTemplateRows: currentFrame ? '48px minmax(0, 1fr) 132px' : '48px minmax(0, 1fr)' }}
+    >
       <header className="top-hud">
         <div className="hud-group">
           <button className="btn btn-sm" onClick={onExitMenu}>
@@ -523,6 +531,16 @@ export const ReplayView: React.FC<ReplayViewProps> = ({ settings, onUpdateSettin
           ))}
         </aside>
       </div>
+      {currentFrame && (
+        <SpectatorBottomDock
+          player={povSnapshot}
+          roundKey={currentFrame.roundKey}
+          roundActions={currentFrame.roundActions ?? []}
+          phaseLabel="回放记录"
+          onHover={setHoverPayload}
+          onInspectUnit={(u) => setInspectedUnit({ unit: u, team: 0 })}
+        />
+      )}
       <FloatingTooltip payload={hoverPayload} />
     </div>
   );

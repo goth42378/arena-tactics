@@ -20,6 +20,8 @@ import {
   CHAMPIONS,
   CHAMPION_BY_ID,
   CRAFTED_ITEMS,
+  ITEM_BY_ID,
+  MECHANICAL_CONSTRUCTS,
   SEASON1_RULES,
   getPveWaveForRound,
   getSellValue,
@@ -69,6 +71,8 @@ export interface RecordedActionEntry {
   phase: MatchPhase;
   playerId: string;
   action: PlayerAction;
+  /** Pure UI display summary (excluded from canonical stateHash). */
+  summary?: string;
 }
 
 export interface CombatPairingRecord {
@@ -90,6 +94,26 @@ export interface RoundCombatSummary {
   pairings: CombatPairingRecord[];
   eliminatedPlayerIds: string[];
   stateHashAfter: string;
+  postCombatStarUps?: Record<string, string[]>;
+}
+
+interface PendingCombatState {
+  roundIndex: number;
+  stage: number;
+  roundInStage: number;
+  roundKey: string;
+  roundType: 'pve' | 'pvp';
+  aliveBefore: PlayerStateInternal[];
+  pairings: CombatPairingRecord[];
+  pveLootGrants: Array<{ playerId: string; items: string[]; gold: number; won: boolean; dmgTaken: number }>;
+  pvpPairOutcomes: Array<{
+    p0Id: string;
+    p1Id: string;
+    p0Name: string;
+    p1Name: string;
+    isGhost: boolean;
+    result: CombatResult;
+  }>;
 }
 
 export interface MatchSnapshot {
@@ -131,6 +155,7 @@ export class MatchEngine {
   auctionLots: AuctionLot[] | null = null;
   auctionVouchers: Record<string, number> | null = null;
   private pendingAuctionBids = new Map<string, AuctionBid>();
+  private pendingCombat: PendingCombatState | null = null;
   lastAuctionResult: AuctionResult | null = null;
   lastCombatPairings: CombatPairingRecord[] = [];
   readonly auctionHistory: AuctionResult[] = [];
@@ -456,15 +481,31 @@ export class MatchEngine {
     if (this.phase === 'augment_select' && p.pendingAugmentChoices && action.type !== 'CHOOSE_AUGMENT') {
       return { ok: false, reason: '请先选择强化符文' };
     }
-    // 3. During 'combat': no board mutations
+    // 3. During 'combat': allow non-board shop/economy/bench operations (just like TFT/JCC!),
+    //    while locking in-combat board units until combat finishes!
     if (this.phase === 'combat') {
-      return { ok: false, reason: '战斗结算阶段不可修改棋盘' };
+      const isBench = (uid: string) => p.bench.some((u) => u.instanceId === uid);
+      const allowedInCombat =
+        action.type === 'BUY_SHOP' ||
+        action.type === 'REFRESH_SHOP' ||
+        action.type === 'BUY_XP' ||
+        action.type === 'TOGGLE_LOCK_SHOP' ||
+        action.type === 'COMBINE_ITEMS' ||
+        action.type === 'SET_READY' ||
+        (action.type === 'SELL_UNIT' && isBench(action.instanceId)) ||
+        (action.type === 'MOVE_TO_BENCH' && isBench(action.instanceId)) ||
+        ((action.type === 'EQUIP_ITEM' || action.type === 'USE_CONSUMABLE') && isBench(action.targetInstanceId));
+      if (!allowedInCombat) {
+        return { ok: false, reason: '战斗中暂不可调整场上参战棋子，可继续买牌、卖备战席、刷新与升级' };
+      }
     }
 
     const phaseBefore = this.phase;
+    const preContext = this.captureActionSummaryContext(p, action);
     const res = this.executeValidatedAction(p, action);
     if (res.ok) {
       this.recomputePlayerTraits(p);
+      const summary = this.formatActionSummary(p, action, preContext, res.events);
       this.actionLog.push({
         seq: this.actionSeq++,
         roundIndex: this.roundIndex,
@@ -472,9 +513,114 @@ export class MatchEngine {
         phase: phaseBefore,
         playerId,
         action: deepClone(action),
+        summary,
       });
     }
     return res;
+  }
+
+  private captureActionSummaryContext(p: PlayerStateInternal, action: PlayerAction): Record<string, string | number> {
+    if (action.type === 'BUY_SHOP') {
+      const slot = p.shop[action.slotIndex];
+      const name = slot?.championId ? (CHAMPION_BY_ID[slot.championId]?.name ?? slot.championId) : '';
+      return { name, cost: slot?.cost ?? 0 };
+    }
+    if (action.type === 'REFRESH_SHOP') {
+      return { cost: getRefreshCost(p) };
+    }
+    if (action.type === 'SELL_UNIT') {
+      const u = [...p.board, ...p.bench].find((x) => x.instanceId === action.instanceId);
+      const def = u ? CHAMPION_BY_ID[u.championId] : undefined;
+      return {
+        name: def?.name ?? u?.championId ?? '',
+        star: u?.star ?? 1,
+        refund: u ? getSellValue(def?.cost ?? 1, u.star) : 0,
+      };
+    }
+    if (action.type === 'EQUIP_ITEM' || action.type === 'USE_CONSUMABLE') {
+      const iid = p.itemsInventory[action.itemIndex];
+      const u = [...p.board, ...p.bench].find((x) => x.instanceId === action.targetInstanceId);
+      return {
+        itemName: iid ? (ITEM_BY_ID[iid]?.name ?? iid) : '',
+        unitName: u ? (CHAMPION_BY_ID[u.championId]?.name ?? u.championId) : '',
+      };
+    }
+    if (action.type === 'COMBINE_ITEMS') {
+      const idA = p.itemsInventory[action.itemIndexA];
+      const idB = p.itemsInventory[action.itemIndexB];
+      return {
+        itemA: idA ? (ITEM_BY_ID[idA]?.name ?? idA) : '',
+        itemB: idB ? (ITEM_BY_ID[idB]?.name ?? idB) : '',
+      };
+    }
+    if (action.type === 'MOVE_TO_BOARD' || action.type === 'MOVE_TO_BENCH') {
+      const u = [...p.board, ...p.bench].find((x) => x.instanceId === action.instanceId);
+      return {
+        unitName: u ? (CHAMPION_BY_ID[u.championId]?.name ?? u.championId) : '',
+        fromLoc: u?.location ?? '',
+      };
+    }
+    if (action.type === 'SWAP_UNITS') {
+      const all = [...p.board, ...p.bench];
+      const a = all.find((x) => x.instanceId === action.instanceIdA);
+      const b = all.find((x) => x.instanceId === action.instanceIdB);
+      return {
+        nameA: a ? (CHAMPION_BY_ID[a.championId]?.name ?? a.championId) : '',
+        nameB: b ? (CHAMPION_BY_ID[b.championId]?.name ?? b.championId) : '',
+      };
+    }
+    if (action.type === 'BUY_XP') {
+      return { levelBefore: p.level };
+    }
+    return {};
+  }
+
+  private formatActionSummary(
+    p: PlayerStateInternal,
+    action: PlayerAction,
+    ctx: Record<string, string | number>,
+    events?: string[]
+  ): string {
+    switch (action.type) {
+      case 'BUY_SHOP': {
+        const up = events && events.length > 0 ? ` · ${events.join(' ')}` : '';
+        return `买牌：${ctx.name} (${ctx.cost}g)${up}`;
+      }
+      case 'REFRESH_SHOP':
+        return `刷新商店 (-${ctx.cost}g)`;
+      case 'TOGGLE_LOCK_SHOP':
+        return p.shopLocked ? '锁定商店' : '解锁商店';
+      case 'BUY_XP':
+        return p.level > Number(ctx.levelBefore ?? p.level)
+          ? `买经验 (-4g → 升至 Lv.${p.level}!)`
+          : `买经验 (-4g · Lv.${p.level})`;
+      case 'SELL_UNIT':
+        return `出售：${ctx.name} ${ctx.star}★ (+${ctx.refund}g)`;
+      case 'MOVE_TO_BOARD':
+        return ctx.fromLoc === 'bench' ? `上阵：${ctx.unitName}` : `调位：${ctx.unitName}`;
+      case 'MOVE_TO_BENCH':
+        return ctx.fromLoc === 'board' ? `下阵：${ctx.unitName}` : `整理备战席：${ctx.unitName}`;
+      case 'SWAP_UNITS':
+        return `互换：${ctx.nameA} ⇄ ${ctx.nameB}`;
+      case 'EQUIP_ITEM':
+        return `穿戴：${ctx.itemName} → ${ctx.unitName}`;
+      case 'COMBINE_ITEMS':
+        return events && events.length > 0 ? events[0] : `合成：${ctx.itemA} + ${ctx.itemB}`;
+      case 'USE_CONSUMABLE':
+        return `使用：${ctx.itemName} → ${ctx.unitName}`;
+      case 'CHOOSE_AUGMENT':
+        return `选择符文：${AUGMENT_BY_ID[action.augmentId]?.name ?? action.augmentId}`;
+      case 'SUBMIT_AUCTION_BID':
+        return action.lotIndex === null || action.amount <= 0
+          ? '拍卖：放弃竞价'
+          : `拍卖：拍品#${action.lotIndex + 1} 出价 ${action.amount}g`;
+      case 'SET_CONSTRUCT':
+        return `切换造物：${MECHANICAL_CONSTRUCTS[action.constructType]?.name ?? action.constructType}`;
+      case 'REDEEM_MERCHANT':
+        return events && events.length > 0 ? `商会兑奖：${events[0]}` : `商会兑奖 T${action.tier}`;
+      case 'SET_READY':
+        return '准备就绪';
+    }
   }
 
   private executeValidatedAction(p: PlayerStateInternal, action: PlayerAction): ActionValidationResult {
@@ -483,13 +629,14 @@ export class MatchEngine {
         const slot = p.shop[action.slotIndex];
         if (!slot || slot.purchased || !slot.championId) return { ok: false, reason: '商店槽位为空或已购买' };
         if (p.gold < slot.cost) return { ok: false, reason: '金币不足' };
+        const inCombat = this.phase === 'combat';
         const freeSlot = findFreeBenchSlot(p);
-        const existing1Star = [...p.board, ...p.bench].filter(
+        const existing1Star = (inCombat ? p.bench : [...p.board, ...p.bench]).filter(
           (u) => u.championId === slot.championId && u.star === 1
         ).length;
         // Allow purchase on full bench ONLY if it completes an immediate 3-of-a-kind star-up!
         if (freeSlot === -1 && existing1Star < 2) {
-          return { ok: false, reason: '备战席已满' };
+          return { ok: false, reason: inCombat ? '战斗中备战席已满（需空位或备战席已有2张同卡）' : '备战席已满' };
         }
         recordGoldDelta(p, this.roundKey, -slot.cost, 'buy_champion', slot.championId);
         slot.purchased = true;
@@ -502,11 +649,12 @@ export class MatchEngine {
           'shop'
         );
         p.bench.push(unit);
-        const upgrades = tryAutoStarUp(p);
+        const upgrades = tryAutoStarUp(p, { benchOnly: inCombat });
         p.bench = p.bench.filter((u) => u.benchSlot < SEASON1_RULES.board.benchSize);
+        const champName = CHAMPION_BY_ID[slot.championId]?.name ?? slot.championId;
         return {
           ok: true,
-          events: upgrades.map((u) => `升星:${u.championId}->${u.newStar}★`),
+          events: upgrades.map((u) => `升星:${champName}->${u.newStar}★`),
         };
       }
 
@@ -881,27 +1029,22 @@ export class MatchEngine {
   }
 
   /**
-   * Resolve the current combat round (PvE or PvP), apply damage, permanent growth,
-   * merchant cargo, eliminations, pool returns, economy settlement, and advance round.
+   * Phase 1 of Combat Resolution: lock boards, run deterministic combat simulations,
+   * enter `phase = 'combat'` WITHOUT refreshing shops, settling gold/HP, or advancing rounds yet.
+   * Human players can keep shopping, rolling, buying XP, and selling bench units during playback!
    */
-  resolveCombatPhase(): RoundCombatSummary {
+  beginCombatPhase(): CombatPairingRecord[] {
     if (this.phase === 'augment_select') {
       this.resolveAugmentPhase();
     }
     if (this.phase === 'auction') {
-      throw new Error('Cannot run resolveCombatPhase during auction phase; call resolveAuctionPhase() first');
+      throw new Error('Cannot run beginCombatPhase during auction phase; call resolveAuctionPhase() first');
     }
     if (this.phase === 'finished') {
-      return {
-        roundIndex: this.roundIndex,
-        stage: this.stage,
-        roundInStage: this.roundInStage,
-        roundKey: this.roundKey,
-        roundType: 'pvp',
-        pairings: [],
-        eliminatedPlayerIds: [],
-        stateHashAfter: this.computeStateHash(),
-      };
+      return [];
+    }
+    if (this.phase === 'combat' && this.pendingCombat) {
+      return this.pendingCombat.pairings;
     }
 
     this.phase = 'combat';
@@ -915,17 +1058,8 @@ export class MatchEngine {
     }
 
     const pairings: CombatPairingRecord[] = [];
-    const roundOutcomes = new Map<
-      string,
-      {
-        outcome: 'win' | 'loss' | 'tie';
-        damageTaken: number;
-        damageDealt: number;
-        opponentId: string | null;
-        opponentName: string | null;
-        isGhost: boolean;
-      }
-    >();
+    const pveLootGrants: PendingCombatState['pveLootGrants'] = [];
+    const pvpPairOutcomes: PendingCombatState['pvpPairOutcomes'] = [];
 
     if (roundType === 'pve') {
       const wave = getPveWaveForRound(this.stage, this.roundInStage);
@@ -956,8 +1090,16 @@ export class MatchEngine {
 
         const won = result.winner === 0;
         const dmgTaken = won ? 0 : Math.min(8, Math.max(2, result.survivingTeam1 * 2));
-        p.hp -= dmgTaken;
-        this.grantPveLoot(p, won);
+        // Roll PvE loot right here to preserve 100% bit-exact RNG sequence vs legacy resolveCombatPhase(),
+        // but apply items/gold/damage ONLY when finishCombatPhase() settles at combat end!
+        const rolledLoot = this.rollPveLoot(won);
+        pveLootGrants.push({
+          playerId: p.playerId,
+          items: rolledLoot.items,
+          gold: rolledLoot.gold,
+          won,
+          dmgTaken,
+        });
 
         pairings.push({
           roundKey: this.roundKey,
@@ -967,14 +1109,6 @@ export class MatchEngine {
           isGhost: false,
           isPve: true,
           result,
-        });
-        roundOutcomes.set(p.playerId, {
-          outcome: won ? 'win' : 'loss',
-          damageTaken: dmgTaken,
-          damageDealt: 0,
-          opponentId: 'pve',
-          opponentName: `野怪 ${this.roundKey}`,
-          isGhost: false,
         });
       }
     } else {
@@ -1017,7 +1151,92 @@ export class MatchEngine {
           result,
         });
 
-        // Apply Team 0 result
+        pvpPairOutcomes.push({
+          p0Id: p0.playerId,
+          p1Id: p1.playerId,
+          p0Name: p0.name,
+          p1Name: pair.isGhost ? `${p1.name} (镜像)` : p1.name,
+          isGhost: pair.isGhost,
+          result,
+        });
+      }
+    }
+
+    this.lastCombatPairings = pairings;
+    this.pendingCombat = {
+      roundIndex: this.roundIndex,
+      stage: this.stage,
+      roundInStage: this.roundInStage,
+      roundKey: this.roundKey,
+      roundType,
+      aliveBefore,
+      pairings,
+      pveLootGrants,
+      pvpPairOutcomes,
+    };
+
+    return pairings;
+  }
+
+  /**
+   * Phase 2 of Combat Resolution (called at COMBAT END):
+   * applies HP damage, PvE loot, permanent growth, eliminations, round economy settlement,
+   * merges any pending board+bench star-ups, and refreshes shops for the next round!
+   */
+  finishCombatPhase(): RoundCombatSummary {
+    if (this.phase === 'finished') {
+      return {
+        roundIndex: this.roundIndex,
+        stage: this.stage,
+        roundInStage: this.roundInStage,
+        roundKey: this.roundKey,
+        roundType: 'pvp',
+        pairings: [],
+        eliminatedPlayerIds: [],
+        stateHashAfter: this.computeStateHash(),
+      };
+    }
+    if (!this.pendingCombat) {
+      this.beginCombatPhase();
+    }
+    const pending = this.pendingCombat!;
+    this.pendingCombat = null;
+
+    const { roundType, aliveBefore, pairings, pveLootGrants, pvpPairOutcomes } = pending;
+    const roundOutcomes = new Map<
+      string,
+      {
+        outcome: 'win' | 'loss' | 'tie';
+        damageTaken: number;
+        damageDealt: number;
+        opponentId: string | null;
+        opponentName: string | null;
+        isGhost: boolean;
+      }
+    >();
+
+    if (roundType === 'pve') {
+      for (const grant of pveLootGrants) {
+        const p = this.playerById.get(grant.playerId);
+        if (!p) continue;
+        p.hp -= grant.dmgTaken;
+        for (const itemId of grant.items) p.itemsInventory.push(itemId);
+        if (grant.gold > 0) recordGoldDelta(p, this.roundKey, grant.gold, 'pve_loot_gold');
+        roundOutcomes.set(p.playerId, {
+          outcome: grant.won ? 'win' : 'loss',
+          damageTaken: grant.dmgTaken,
+          damageDealt: 0,
+          opponentId: 'pve',
+          opponentName: `野怪 ${this.roundKey}`,
+          isGhost: false,
+        });
+      }
+    } else {
+      for (const po of pvpPairOutcomes) {
+        const p0 = this.playerById.get(po.p0Id)!;
+        const p1 = this.playerById.get(po.p1Id)!;
+        const { result, isGhost } = po;
+
         const p0Outcome: 'win' | 'loss' | 'tie' = result.winner === 0 ? 'win' : result.winner === 1 ? 'loss' : 'tie';
         p0.hp -= result.playerDamageToTeam0;
         this.applyPermanentGrowthAfterPvp(p0, result, 0);
@@ -1029,12 +1248,11 @@ export class MatchEngine {
           damageTaken: result.playerDamageToTeam0,
           damageDealt: result.playerDamageToTeam1,
           opponentId: p1.playerId,
-          opponentName: pair.isGhost ? `${p1.name} (镜像)` : p1.name,
-          isGhost: pair.isGhost,
+          opponentName: po.p1Name,
+          isGhost,
         });
 
-        // Apply Team 1 result ONLY if real player (not ghost!)
-        if (!pair.isGhost) {
+        if (!isGhost) {
           const p1Outcome: 'win' | 'loss' | 'tie' = result.winner === 1 ? 'win' : result.winner === 0 ? 'loss' : 'tie';
           p1.hp -= result.playerDamageToTeam1;
           this.applyPermanentGrowthAfterPvp(p1, result, 1);
@@ -1046,21 +1264,17 @@ export class MatchEngine {
             damageTaken: result.playerDamageToTeam1,
             damageDealt: result.playerDamageToTeam0,
             opponentId: p0.playerId,
-            opponentName: p0.name,
+            opponentName: po.p0Name,
             isGhost: false,
           });
         }
       }
     }
 
-    this.lastCombatPairings = pairings;
-
     // Handle eliminations & assign placements deterministically
     const newlyEliminated = aliveBefore.filter((p) => p.hp <= 0);
     const aliveRemainingCount = aliveBefore.length - newlyEliminated.length;
     if (newlyEliminated.length > 0) {
-      // Better tie-breaker gets higher placement (smaller rank number):
-      // Higher final HP (less negative) -> more gold -> more wins -> lower seatIndex
       newlyEliminated.sort((a, b) => {
         if (b.hp !== a.hp) return b.hp - a.hp;
         if (b.gold !== a.gold) return b.gold - a.gold;
@@ -1076,9 +1290,20 @@ export class MatchEngine {
       }
     }
 
-    // Settle economy & history for all participating players
+    // Complete any pending board+bench star-ups bought during combat, then settle economy & history
+    const postCombatStarUps: Record<string, string[]> = {};
     for (const p of aliveBefore) {
       const rec = roundOutcomes.get(p.playerId);
+      if (p.alive) {
+        const ups = tryAutoStarUp(p);
+        if (ups.length > 0) {
+          postCombatStarUps[p.playerId] = ups.map((u) => {
+            const name = CHAMPION_BY_ID[u.championId]?.name ?? u.championId;
+            return `升星:${name}->${u.newStar}★`;
+          });
+          this.recomputePlayerTraits(p);
+        }
+      }
       if (p.alive && rec) {
         settleRoundEconomy(p, {
           stage: this.stage,
@@ -1129,6 +1354,7 @@ export class MatchEngine {
         pairings,
         eliminatedPlayerIds: newlyEliminated.map((e) => e.playerId),
         stateHashAfter: this.computeStateHash(),
+        postCombatStarUps,
       };
     }
 
@@ -1148,7 +1374,17 @@ export class MatchEngine {
       pairings,
       eliminatedPlayerIds: newlyEliminated.map((e) => e.playerId),
       stateHashAfter: this.computeStateHash(),
+      postCombatStarUps,
     };
+  }
+
+  /**
+   * Convenience atomic combat resolution (used by headless simulator, tournaments & AI Arena).
+   * Executes beginCombatPhase() + finishCombatPhase() back-to-back with 100% bit-exact RNG parity.
+   */
+  resolveCombatPhase(): RoundCombatSummary {
+    this.beginCombatPhase();
+    return this.finishCombatPhase();
   }
 
   private advanceToNextRound(): void {
@@ -1251,28 +1487,30 @@ export class MatchEngine {
     }
   }
 
-  private grantPveLoot(p: PlayerStateInternal, won: boolean): void {
+  private rollPveLoot(won: boolean): { items: string[]; gold: number } {
+    const items: string[] = [];
+    let gold = 0;
     if (this.stage === 1) {
-      p.itemsInventory.push(this.rng.pick(BASE_COMPONENTS).id);
+      items.push(this.rng.pick(BASE_COMPONENTS).id);
       if (won) {
-        const bonus = this.roundInStage === 3 ? 3 : 2;
-        recordGoldDelta(p, this.roundKey, bonus, 'pve_loot_gold');
+        gold = this.roundInStage === 3 ? 3 : 2;
       }
-      return;
+      return { items, gold };
     }
     // Stage 2-7 .. 6-7 PvE treasure wave
-    p.itemsInventory.push(this.rng.pick(BASE_COMPONENTS).id);
+    items.push(this.rng.pick(BASE_COMPONENTS).id);
     if (won) {
       if (this.stage >= 4) {
-        p.itemsInventory.push(this.rng.pick(CRAFTED_ITEMS).id);
+        items.push(this.rng.pick(CRAFTED_ITEMS).id);
       } else {
-        p.itemsInventory.push(this.rng.pick(BASE_COMPONENTS).id);
+        items.push(this.rng.pick(BASE_COMPONENTS).id);
       }
       if (this.stage === 3 || this.stage === 5) {
-        p.itemsInventory.push('item_remover');
+        items.push('item_remover');
       }
-      recordGoldDelta(p, this.roundKey, 3, 'pve_loot_gold');
+      gold = 3;
     }
+    return { items, gold };
   }
 
   private buildPvpPairings(

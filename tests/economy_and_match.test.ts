@@ -11,6 +11,7 @@ import {
   verifyLedgerIntegrity,
 } from '@arena/economy-engine';
 import { MatchEngine } from '@arena/game-core';
+import { exportMatchReplay, verifyAndReplayMatch } from '@arena/replay';
 
 function createTestMatch(seed = 20260101): MatchEngine {
   return new MatchEngine({
@@ -321,5 +322,68 @@ describe('Test 8: Economy Rules, Ledger Integrity, Observation Firewall & Full 8
     const placements = match.players.map((p) => p.placement).sort((a, b) => a - b);
     expect(placements).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
     expect(match.pool.verifyConservation(match.players).ok).toBe(true);
+  });
+
+  it('refreshes shop ONLY at combat end, supports mid-combat buy/roll/sell-bench/XP, and replays deterministically', () => {
+    const match = createTestMatch(8842);
+    const p0 = match.getPlayer('p0')!;
+    const shopBeforeCombat = p0.shop.map((s) => s.championId);
+    const goldBeforeCombat = p0.gold;
+    const roundKeyBefore = match.roundKey;
+
+    // 1. Start combat: shop, gold, and roundKey must NOT refresh or advance yet!
+    const pairings = match.beginCombatPhase();
+    expect(pairings.length).toBeGreaterThan(0);
+    expect(match.phase).toBe('combat');
+    expect(match.roundKey).toBe(roundKeyBefore);
+    expect(p0.gold).toBe(goldBeforeCombat);
+    expect(p0.shop.map((s) => s.championId)).toEqual(shopBeforeCombat);
+
+    // 2. Mid-combat actions: buying from current shop, selling bench, rolling, and buying XP must succeed;
+    //    modifying fighting board unit must be rejected!
+    const boardUnit = p0.board[0];
+    expect(match.applyAction('p0', { type: 'SELL_UNIT', instanceId: boardUnit.instanceId }).ok).toBe(false);
+    expect(match.applyAction('p0', { type: 'MOVE_TO_BENCH', instanceId: boardUnit.instanceId }).ok).toBe(false);
+
+    const buySlot = p0.shop.findIndex((s) => !s.purchased && s.championId && s.cost <= p0.gold);
+    expect(buySlot).toBeGreaterThanOrEqual(0);
+    const boughtChamp = p0.shop[buySlot].championId!;
+    const buyRes = match.applyAction('p0', { type: 'BUY_SHOP', slotIndex: buySlot });
+    expect(buyRes.ok).toBe(true);
+    expect(p0.bench.some((u) => u.championId === boughtChamp)).toBe(true);
+    expect(match.actionLog.at(-1)?.phase).toBe('combat');
+    expect(match.actionLog.at(-1)?.summary).toContain('买牌');
+
+    const benchUnit = p0.bench[0];
+    expect(match.applyAction('p0', { type: 'SELL_UNIT', instanceId: benchUnit.instanceId }).ok).toBe(true);
+    expect(match.applyAction('p0', { type: 'REFRESH_SHOP' }).ok).toBe(true);
+    const rolledShopDuringCombat = p0.shop.map((s) => s.championId);
+    expect(match.applyAction('p0', { type: 'BUY_XP' }).ok).toBe(true);
+    expect(match.pool.verifyConservation(match.players).ok).toBe(true);
+
+    // 3. Finish combat: NOW round advances, economy settles, and unlocked shop refreshes!
+    match.finishCombatPhase();
+    expect(match.phase).toBe('planning');
+    expect(match.roundKey).toBe('1-2');
+    expect(p0.shop.map((s) => s.championId)).not.toEqual(rolledShopDuringCombat);
+    expect(match.pool.verifyConservation(match.players).ok).toBe(true);
+
+    // 4. Locking shop during combat preserves that exact shop after combat finishes!
+    const lockedShopTarget = p0.shop.map((s) => s.championId);
+    match.beginCombatPhase();
+    expect(match.applyAction('p0', { type: 'TOGGLE_LOCK_SHOP' }).ok).toBe(true);
+    match.finishCombatPhase();
+    expect(p0.shop.map((s) => s.championId)).toEqual(lockedShopTarget);
+
+    // 5. Complete match and verify 100% deterministic replay hash verification WITH combat-phase actions!
+    while (!match.isFinished()) {
+      if (match.phase === 'augment_select') match.resolveAugmentPhase();
+      else if (match.phase === 'auction') match.resolveAuctionPhase();
+      else match.resolveCombatPhase();
+    }
+    const replay = exportMatchReplay(match);
+    const verified = verifyAndReplayMatch(replay, false);
+    expect(verified.ok, `Replay mismatch at ${verified.mismatchRound}`).toBe(true);
+    expect(verified.frames[0].roundActions.some((a) => a.phase === 'combat')).toBe(true);
   });
 });

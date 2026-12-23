@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { AuctionResult, CombatResult, TraitId, UnitInstance } from '@arena/shared';
 import { SeededRng } from '@arena/shared';
 import { TRAIT_BY_ID, getActiveBreakpoint } from '@arena/content';
-import { MatchEngine } from '@arena/game-core';
+import { MatchEngine, RecordedActionEntry } from '@arena/game-core';
 import { createBotStats, runAiTurnsForCurrentPhase } from '@arena/ai-sdk';
 import { EIGHT_ARENA_BOTS } from '@arena/bots';
 import { exportMatchReplay, MatchReplayFile } from '@arena/replay';
@@ -12,7 +12,40 @@ import { ClientSettings, saveReplayToLibrary } from '../state/settings';
 import { AudioQuickButtons } from '../ui/AudioQuickButtons';
 import { CombatStatsDrawer } from '../ui/CombatStatsDrawer';
 import { FloatingTooltip, HoverPayload } from '../ui/FloatingTooltip';
+import { SpectatorBottomDock } from '../ui/SpectatorBottomDock';
 import { UnitInspectorCard } from '../ui/UnitInspectorCard';
+
+function flipCombatPerspective(res: CombatResult): CombatResult {
+  return {
+    ...res,
+    winner: res.winner === 0 ? 1 : res.winner === 1 ? 0 : 'tie',
+    survivingTeam0: res.survivingTeam1,
+    survivingTeam1: res.survivingTeam0,
+    playerDamageToTeam0: res.playerDamageToTeam1,
+    playerDamageToTeam1: res.playerDamageToTeam0,
+    initialUnits: res.initialUnits.map((u) => ({
+      ...u,
+      team: u.team === 0 ? 1 : 0,
+      row: 7 - u.row,
+      col: 6 - u.col,
+    })),
+    unitStats: res.unitStats.map((s) => ({
+      ...s,
+      team: s.team === 0 ? 1 : 0,
+    })),
+    events: res.events.map((ev) => ({
+      ...ev,
+      fromRow: ev.fromRow !== undefined ? 7 - ev.fromRow : undefined,
+      fromCol: ev.fromCol !== undefined ? 6 - ev.fromCol : undefined,
+      toRow: ev.toRow !== undefined ? 7 - ev.toRow : undefined,
+      toCol: ev.toCol !== undefined ? 6 - ev.toCol : undefined,
+      extra:
+        ev.extra && typeof ev.extra.team === 'number'
+          ? { ...ev.extra, team: ev.extra.team === 0 ? 1 : 0 }
+          : ev.extra,
+    })),
+  };
+}
 
 interface ArenaSpectatorViewProps {
   settings: ClientSettings;
@@ -66,6 +99,8 @@ export const ArenaSpectatorView: React.FC<ArenaSpectatorViewProps> = ({
   const [povId, setPovId] = useState('p0');
   const [autoPlay, setAutoPlay] = useState(true);
   const [speed, setSpeed] = useState<number>(2);
+  const [spectateStage, setSpectateStage] = useState<'idle' | 'prep_preview' | 'combat'>('idle');
+  const [roundActions, setRoundActions] = useState<RecordedActionEntry[]>([]);
   const [activeCombat, setActiveCombat] = useState<{ result: CombatResult; oppName: string; roundKey: string } | null>(null);
   const [lastAuction, setLastAuction] = useState<AuctionResult | null>(null);
   const [savedReplay, setSavedReplay] = useState<MatchReplayFile | null>(null);
@@ -80,52 +115,105 @@ export const ArenaSpectatorView: React.FC<ArenaSpectatorViewProps> = ({
   const engine = sessRef.current.engine;
   const povPlayer = engine.getPlayer(povId) ?? engine.players[0];
 
-  const stepOneRound = useCallback(() => {
+  // Beat 1: Run all 8 AIs' planning/buying turns and pause briefly to show their purchases, shops & benches!
+  const runPrepShoppingPhase = useCallback(() => {
     const sess = sessRef.current!;
     const eng = sess.engine;
     if (eng.isFinished()) return;
 
+    const logStart = eng.actionLog.length;
     runAiTurnsForCurrentPhase(eng, sess.botMap, sess.aiRng);
     if (eng.phase === 'augment_select') {
       eng.resolveAugmentPhase();
       runAiTurnsForCurrentPhase(eng, sess.botMap, sess.aiRng);
     }
+    const acts = eng.actionLog.slice(logStart);
+    setRoundActions(acts);
 
     if (eng.phase === 'auction') {
       const aRes = eng.resolveAuctionPhase();
       soundEngine.play('auction_gavel');
       setLastAuction(aRes);
       setActiveCombat(null);
+      setSpectateStage('idle');
     } else {
-      const summary = eng.resolveCombatPhase();
-      const pairing =
-        summary.pairings.find((p) => p.team0PlayerId === povId || p.team1PlayerId === povId) ?? summary.pairings[0];
-      if (pairing) {
-        setActiveCombat({
-          result: pairing.result,
-          oppName: pairing.team1Name,
-          roundKey: summary.roundKey,
-        });
-      }
-      if (eng.isFinished()) {
-        const rep = exportMatchReplay(eng);
-        saveReplayToLibrary(rep);
-        setSavedReplay(rep);
-      }
+      setActiveCombat(null);
+      setSpectateStage('prep_preview');
+    }
+    refresh();
+  }, [refresh]);
+
+  // Beat 2: Launch live combat animation (without refreshing shops yet!)
+  const startSpectatorCombat = useCallback(() => {
+    const sess = sessRef.current!;
+    const eng = sess.engine;
+    if (eng.isFinished()) return;
+
+    const roundKeyNow = eng.roundKey;
+    const pairings = eng.beginCombatPhase();
+    const pairing =
+      pairings.find((p) => p.team0PlayerId === povId || p.team1PlayerId === povId) ?? pairings[0];
+    if (pairing) {
+      const isPovTeam1 = pairing.team1PlayerId === povId && !pairing.isGhost;
+      const oriented = isPovTeam1 ? flipCombatPerspective(pairing.result) : pairing.result;
+      const oppName = isPovTeam1
+        ? (eng.getPlayer(pairing.team0PlayerId)?.name ?? '对手')
+        : pairing.team1Name;
+      setActiveCombat({
+        result: oriented,
+        oppName,
+        roundKey: roundKeyNow,
+      });
+      setSpectateStage('combat');
+    } else {
+      eng.finishCombatPhase();
+      setSpectateStage('idle');
     }
     refresh();
   }, [povId, refresh]);
 
-  // Auto-step timer when spectator is idle between combats
+  // Beat 3: Settle combat damage, economy & refresh next-round shops at COMBAT END!
+  const finishSpectatorCombat = useCallback(() => {
+    const eng = sessRef.current!.engine;
+    if (eng.phase === 'combat') {
+      eng.finishCombatPhase();
+    }
+    if (eng.isFinished()) {
+      const rep = exportMatchReplay(eng);
+      saveReplayToLibrary(rep);
+      setSavedReplay(rep);
+    }
+    setActiveCombat(null);
+    setSpectateStage('idle');
+    refresh();
+  }, [refresh]);
+
+  const stepOnePhase = useCallback(() => {
+    if (spectateStage === 'prep_preview') {
+      startSpectatorCombat();
+    } else if (spectateStage === 'idle') {
+      runPrepShoppingPhase();
+    }
+  }, [runPrepShoppingPhase, spectateStage, startSpectatorCombat]);
+
+  // Auto-step timer: Idle -> AI Prep Shopping Showcase (1.4-2.4s) -> Combat -> Combat End Shop Refresh
   useEffect(() => {
-    if (tab !== 'spectate' || !autoPlay || activeCombat || engine.isFinished()) return;
-    const id = window.setTimeout(() => stepOneRound(), Math.max(350, Math.round(1200 / speed)));
-    return () => window.clearTimeout(id);
-  }, [tab, autoPlay, activeCombat, engine.roundIndex, engine.phase, speed, stepOneRound]);
+    if (tab !== 'spectate' || !autoPlay || spectateStage === 'combat' || engine.isFinished()) return;
+    if (spectateStage === 'idle') {
+      const id = window.setTimeout(() => runPrepShoppingPhase(), Math.max(260, Math.round(700 / speed)));
+      return () => window.clearTimeout(id);
+    }
+    if (spectateStage === 'prep_preview') {
+      const id = window.setTimeout(() => startSpectatorCombat(), Math.max(850, Math.round(2400 / speed)));
+      return () => window.clearTimeout(id);
+    }
+  }, [tab, autoPlay, spectateStage, engine.roundIndex, engine.phase, speed, runPrepShoppingPhase, startSpectatorCombat]);
 
   const startNewSpectatorMatch = () => {
     sessRef.current = createAiMatch(Math.floor(Date.now() % 10000000) + 77);
     setActiveCombat(null);
+    setSpectateStage('idle');
+    setRoundActions([]);
     setLastAuction(null);
     setSavedReplay(null);
     setPovId('p0');
@@ -213,7 +301,10 @@ export const ArenaSpectatorView: React.FC<ArenaSpectatorViewProps> = ({
   };
 
   return (
-    <div className="game-layout" style={{ gridTemplateRows: '48px minmax(0, 1fr)' }}>
+    <div
+      className="game-layout"
+      style={{ gridTemplateRows: tab === 'spectate' ? '48px minmax(0, 1fr) 132px' : '48px minmax(0, 1fr)' }}
+    >
       <header className="top-hud">
         <div className="hud-group">
           <button className="btn btn-sm" onClick={onExitMenu}>
@@ -236,8 +327,8 @@ export const ArenaSpectatorView: React.FC<ArenaSpectatorViewProps> = ({
             <button className="btn btn-sm btn-cyan" onClick={() => { soundEngine.play('ui_click'); setAutoPlay((v) => !v); }}>
               {autoPlay ? '暂停自动观战' : '开启自动观战'}
             </button>
-            <button className="btn btn-sm" disabled={Boolean(activeCombat) || engine.isFinished()} onClick={() => { soundEngine.play('ui_click'); stepOneRound(); }}>
-              单步推进 ▶
+            <button className="btn btn-sm" disabled={Boolean(activeCombat) || engine.isFinished()} onClick={() => { soundEngine.play('ui_click'); stepOnePhase(); }}>
+              {spectateStage === 'prep_preview' ? '立即开战 ▶' : '推进备战 ▶'}
             </button>
             {([1, 2, 4] as const).map((s) => (
               <button key={s} className={`btn btn-sm ${speed === s ? 'btn-gold' : ''}`} onClick={() => { soundEngine.play('ui_click'); setSpeed(s); }}>
@@ -301,6 +392,21 @@ export const ArenaSpectatorView: React.FC<ArenaSpectatorViewProps> = ({
 
           {/* Center: Live PixiJS Arena */}
           <main className="arena-stage">
+            <div
+              className="arena-stage-header"
+              style={{
+                color: spectateStage === 'prep_preview' ? '#fef08a' : '#7dd3fc',
+                borderBottomColor: spectateStage === 'prep_preview' ? 'rgba(250,204,21,0.35)' : undefined,
+              }}
+            >
+              <span>
+                {spectateStage === 'prep_preview'
+                  ? `🛒 AI 备战采购展示 (回合 ${engine.roundKey}) · 下方可看 ${povPlayer.name} 的商店已购卡、备战席与逐条操作`
+                  : activeCombat
+                    ? `⚔️ 战斗进行中 (回合 ${activeCombat.roundKey}) · ${povPlayer.name} vs ${activeCombat.oppName}（战后刷新下回合商店）`
+                    : `回合 ${engine.roundKey} · 准备进入 AI 采购阶段`}
+              </span>
+            </div>
             <ArenaCanvas
               mode={activeCombat ? 'combat' : 'planning'}
               friendlyUnits={povPlayer.board}
@@ -331,7 +437,7 @@ export const ArenaSpectatorView: React.FC<ArenaSpectatorViewProps> = ({
                 setHoverPayload(null);
                 setInspectedUnit({ unit: u, team });
               }}
-              onCombatComplete={() => setActiveCombat(null)}
+              onCombatComplete={finishSpectatorCombat}
             />
             {inspectedUnit && (
               <UnitInspectorCard
@@ -434,6 +540,16 @@ export const ArenaSpectatorView: React.FC<ArenaSpectatorViewProps> = ({
             </table>
           )}
         </div>
+      )}
+      {tab === 'spectate' && (
+        <SpectatorBottomDock
+          player={povPlayer}
+          roundKey={activeCombat?.roundKey ?? engine.roundKey}
+          roundActions={roundActions}
+          phaseLabel={spectateStage === 'prep_preview' ? '备战采购' : activeCombat ? '战斗中' : '准备中'}
+          onHover={setHoverPayload}
+          onInspectUnit={(u) => setInspectedUnit({ unit: u, team: 0 })}
+        />
       )}
       <FloatingTooltip payload={hoverPayload} />
     </div>

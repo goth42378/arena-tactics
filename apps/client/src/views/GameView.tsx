@@ -158,6 +158,7 @@ export const GameView: React.FC<GameViewProps> = ({
   const humanInternal = engine.getPlayer(HUMAN_ID)!;
   const viewingPlayer = engine.getPlayer(viewingPlayerId) ?? humanInternal;
   const isViewingSelf = viewingPlayer.playerId === HUMAN_ID;
+  const canShopOrBench = (engine.phase === 'planning' || engine.phase === 'combat') && humanInternal.alive;
 
   // Persist replay once when match ends
   useEffect(() => {
@@ -177,7 +178,7 @@ export const GameView: React.FC<GameViewProps> = ({
           showToast('你已被淘汰，可观看或点击「快进至终局」');
           return false;
         }
-        if (eng.phase !== 'planning') {
+        if (eng.phase !== 'combat' && eng.phase !== 'planning') {
           showToast(
             eng.phase === 'auction'
               ? '本回合战后进入公共拍卖，请稍候或点击「跳过回放」'
@@ -248,7 +249,7 @@ export const GameView: React.FC<GameViewProps> = ({
     [activeCombat, refresh, showToast]
   );
 
-  // Trigger combat resolution for current round
+  // Trigger combat start (Phase 1): run AI turns & simulate battle WITHOUT refreshing shop or settling HP/gold yet!
   const startCombatRound = useCallback(() => {
     const sess = sessionRef.current!;
     const eng = sess.engine;
@@ -261,12 +262,13 @@ export const GameView: React.FC<GameViewProps> = ({
 
     // Run all 7 AI planning turns fairly via read-only PlayerObservation
     runAiTurnsForCurrentPhase(eng, sess.botMap, sess.aiRng);
-    const summary = eng.resolveCombatPhase();
+    const roundKeyNow = eng.roundKey;
+    const pairings = eng.beginCombatPhase();
 
     // Find human's combat pairing (or first pairing if human already eliminated & spectating!)
     const pairing =
-      summary.pairings.find((p) => p.team0PlayerId === HUMAN_ID || p.team1PlayerId === HUMAN_ID) ??
-      summary.pairings[0];
+      pairings.find((p) => p.team0PlayerId === HUMAN_ID || p.team1PlayerId === HUMAN_ID) ??
+      pairings[0];
 
     setSelectedUnitId(null);
     setSelectedItemIndex(null);
@@ -285,24 +287,33 @@ export const GameView: React.FC<GameViewProps> = ({
       setActiveCombat({
         result: orientedResult,
         opponentName: oppName,
-        roundKey: summary.roundKey,
+        roundKey: roundKeyNow,
         isPve: pairing.isPve,
       });
     } else {
+      eng.finishCombatPhase();
       setPrepSecLeft(getPrepSeconds(eng.stage));
     }
     refresh();
   }, [activeCombat, getPrepSeconds, refresh]);
 
+  // Trigger combat end (Phase 2): NOW apply damage, PvE loot, economy settlement, pending star-ups & auto-refresh shop!
   const finishCombatPlayback = useCallback(() => {
     setActiveCombat(null);
     setCombatClock({ cur: 0, total: 0 });
     const eng = sessionRef.current!.engine;
+    if (eng.phase === 'combat') {
+      const summary = eng.finishCombatPhase();
+      const starUps = summary.postCombatStarUps?.[HUMAN_ID];
+      if (starUps && starUps.length > 0) {
+        if (starUps.some((e) => e.includes('3★'))) soundEngine.play('star_up_3');
+        else soundEngine.play('star_up_2');
+        showToast(starUps.join(' · '));
+      }
+    }
     setPrepSecLeft(getPrepSeconds(eng.stage));
-
-    // If human was eliminated and game continues, auto-advance remaining AI rounds cleanly or let user watch
     refresh();
-  }, [getPrepSeconds, refresh]);
+  }, [getPrepSeconds, refresh, showToast]);
 
   // Prep timer ticker (pauses during combat, auction, augment_select, finished, or infinite mode)
   useEffect(() => {
@@ -399,7 +410,7 @@ export const GameView: React.FC<GameViewProps> = ({
         setViewingPlayerId(HUMAN_ID);
         return;
       }
-      if (engine.phase !== 'planning' || !humanInternal.alive) return;
+      if (!canShopOrBench) return;
 
       // Determine active target unit for W/E: hovered own unit first (TFT feel!), else right-clicked inspected unit or selected unit
       const hoveredOwnUnit = hoverPayload?.kind === 'unit' && hoverPayload.isOwn ? hoverPayload.unit : null;
@@ -441,6 +452,7 @@ export const GameView: React.FC<GameViewProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
     activeCombat,
+    canShopOrBench,
     dispatchAction,
     engine.phase,
     handleQuickDeployUnit,
@@ -628,6 +640,8 @@ export const GameView: React.FC<GameViewProps> = ({
   const fastFinishAfterElimination = () => {
     const sess = sessionRef.current!;
     const eng = sess.engine;
+    setActiveCombat(null);
+    if (eng.phase === 'combat') eng.finishCombatPhase();
     while (!eng.isFinished()) {
       runAiTurnsForCurrentPhase(eng, sess.botMap, sess.aiRng);
       if (eng.phase === 'augment_select') eng.resolveAugmentPhase();
@@ -870,9 +884,9 @@ export const GameView: React.FC<GameViewProps> = ({
 
         {/* Center: PixiJS 8 8x7 Hex Arena */}
         <main className="arena-stage">
-          {activeCombat && engine.phase === 'planning' && humanInternal.alive && (
+          {activeCombat && canShopOrBench && (
             <div className="arena-stage-header" style={{ color: '#a7f3d0', borderBottomColor: 'rgba(16,185,129,0.35)' }}>
-              <span>战斗进行中 · 你可以同步买牌(1-5)、卖备战席(E)、刷新商店(D)、买经验升级(F)与合成装备（战后立即生效）</span>
+              <span>战斗进行中 · 当前仍为本回合商店（战后自动刷新），可同步买牌(1-5)、卖备战席(E)、刷新(D)、买经验(F)或锁店</span>
             </div>
           )}
 
@@ -1209,7 +1223,7 @@ export const GameView: React.FC<GameViewProps> = ({
                     key={`${iid}_${idx}`}
                     data-item-index={idx}
                     onPointerDown={(e) => {
-                      if (e.button !== 0 || engine.phase !== 'planning' || !humanInternal.alive) return;
+                      if (e.button !== 0 || !canShopOrBench) return;
                       e.preventDefault();
                       setPointerDrag({
                         kind: 'item',
@@ -1272,7 +1286,7 @@ export const GameView: React.FC<GameViewProps> = ({
                     touchAction: 'none',
                   }}
                   onPointerDown={(e) => {
-                    if (e.button !== 0 || !unit || engine.phase !== 'planning' || !humanInternal.alive) return;
+                    if (e.button !== 0 || !unit || !canShopOrBench) return;
                     if (selectedItemIndex !== null) return; // let click equip the selected item!
                     e.preventDefault();
                     setPointerDrag({
@@ -1398,14 +1412,14 @@ export const GameView: React.FC<GameViewProps> = ({
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 5, marginTop: 6 }}>
               <button
                 className="btn btn-cyan btn-sm"
-                disabled={engine.phase !== 'planning' || !humanInternal.alive || obs.self.level >= 9 || obs.self.gold < 4}
+                disabled={!canShopOrBench || obs.self.level >= 9 || obs.self.gold < 4}
                 onClick={() => dispatchAction({ type: 'BUY_XP' })}
               >
                 买经验 4g (F)
               </button>
               <button
                 className="btn btn-gold btn-sm"
-                disabled={engine.phase !== 'planning' || !humanInternal.alive || obs.self.gold < obs.self.refreshCost}
+                disabled={!canShopOrBench || obs.self.gold < obs.self.refreshCost}
                 onClick={() => dispatchAction({ type: 'REFRESH_SHOP' })}
               >
                 刷新 {obs.self.refreshCost}g (D)
@@ -1416,7 +1430,7 @@ export const GameView: React.FC<GameViewProps> = ({
               <button
                 className={`btn btn-sm ${obs.self.shopLocked ? 'btn-gold' : ''}`}
                 style={{ padding: '2px 8px', fontSize: 11 }}
-                disabled={engine.phase !== 'planning' || !humanInternal.alive}
+                disabled={!canShopOrBench}
                 onClick={() => dispatchAction({ type: 'TOGGLE_LOCK_SHOP' })}
               >
                 {obs.self.shopLocked ? '已锁定商店' : '锁定商店'}
@@ -1445,7 +1459,7 @@ export const GameView: React.FC<GameViewProps> = ({
                   }}
                   onMouseLeave={() => setHoverPayload(null)}
                   onClick={() => {
-                    if (!slot.purchased && def && engine.phase === 'planning' && humanInternal.alive) {
+                    if (!slot.purchased && def && canShopOrBench) {
                       setHoverPayload(null);
                       dispatchAction({ type: 'BUY_SHOP', slotIndex: slot.slotIndex });
                     }

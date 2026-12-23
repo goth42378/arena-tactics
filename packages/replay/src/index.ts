@@ -39,6 +39,7 @@ export interface RoundReplayFrame {
   roundKey: string;
   roundType: 'pve' | 'pvp' | 'auction';
   snapshotBeforeResolve: MatchSnapshot;
+  roundActions: RecordedActionEntry[];
   combatPairings: CombatPairingRecord[];
   auctionResult: AuctionResult | null;
   stateHashAfter: string;
@@ -120,6 +121,7 @@ export function verifyAndReplayMatch(
     guard++;
     const rIdx = engine.roundIndex;
     const roundActs = actionsByRound.get(rIdx) ?? [];
+    const actionLogStart = engine.actionLog.length;
 
     // Apply augment phase actions first if in augment_select
     if (engine.phase === 'augment_select') {
@@ -152,17 +154,29 @@ export function verifyAndReplayMatch(
         roundKey: rKey,
         roundType: 'auction',
         snapshotBeforeResolve: snapBefore,
+        roundActions: engine.actionLog.slice(actionLogStart),
         combatPairings: [],
         auctionResult,
         stateHashAfter: engine.computeStateHash(),
       });
     } else {
-      const combatSummary = engine.resolveCombatPhase();
+      const combatActs = roundActs.filter((e) => e.phase === 'combat');
+      let combatSummary;
+      if (combatActs.length > 0) {
+        engine.beginCombatPhase();
+        for (const entry of combatActs) {
+          engine.applyAction(entry.playerId, entry.action);
+        }
+        combatSummary = engine.finishCombatPhase();
+      } else {
+        combatSummary = engine.resolveCombatPhase();
+      }
       frames.push({
         roundIndex: rIdx,
         roundKey: rKey,
         roundType: rType === 'pve' ? 'pve' : 'pvp',
         snapshotBeforeResolve: snapBefore,
+        roundActions: engine.actionLog.slice(actionLogStart),
         combatPairings: combatSummary.pairings,
         auctionResult: null,
         stateHashAfter: combatSummary.stateHashAfter,

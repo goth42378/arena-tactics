@@ -37,14 +37,18 @@ function mergeGrowthMax(units: UnitInstance[]): PermanentGrowthState | undefined
  *  - Equipment combines automatically when two components meet, overflow returns to itemsInventory (zero loss).
  *  - Permanent growth inherits MAX across merged copies (never summed -> prevents duping exploits).
  */
-export function tryAutoStarUp(player: PlayerStateInternal): StarUpgradeEvent[] {
+export function tryAutoStarUp(
+  player: PlayerStateInternal,
+  opts?: { benchOnly?: boolean }
+): StarUpgradeEvent[] {
   const upgrades: StarUpgradeEvent[] = [];
   const maxItems = SEASON1_RULES.board.maxItemsPerUnit;
+  const benchOnly = Boolean(opts?.benchOnly);
 
   let mergedAny = true;
   while (mergedAny) {
     mergedAny = false;
-    const allUnits = [...player.board, ...player.bench];
+    const allUnits = benchOnly ? [...player.bench] : [...player.board, ...player.bench];
     const groups = new Map<string, UnitInstance[]>();
     for (const u of allUnits) {
       if (u.star >= 3) continue;
