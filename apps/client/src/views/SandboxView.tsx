@@ -8,6 +8,9 @@ import { COST_COLORS, ClientSettings } from '../state/settings';
 import { AudioQuickButtons } from '../ui/AudioQuickButtons';
 import { ChampionArt } from '../ui/ChampionArt';
 import { CombatStatsDrawer } from '../ui/CombatStatsDrawer';
+import { FloatingTooltip, HoverPayload } from '../ui/FloatingTooltip';
+import { ROLE_TAG_STYLE, getItemHumanGuide } from '../ui/itemTags';
+import { UnitInspectorCard } from '../ui/UnitInspectorCard';
 
 interface SandboxViewProps {
   settings: ClientSettings;
@@ -120,6 +123,8 @@ export const SandboxView: React.FC<SandboxViewProps> = ({ settings, onUpdateSett
   const [selected, setSelected] = useState<{ unitId: string; team: 0 | 1 } | null>(null);
   const [combatResult, setCombatResult] = useState<CombatResult | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
+  const [hoverPayload, setHoverPayload] = useState<HoverPayload | null>(null);
+  const [inspectedUnit, setInspectedUnit] = useState<{ unit: UnitInstance; team: 0 | 1 } | null>(null);
   const [mcSummary, setMcSummary] = useState<{
     trials: number;
     win0Pct: number;
@@ -324,6 +329,26 @@ export const SandboxView: React.FC<SandboxViewProps> = ({ settings, onUpdateSett
             combatSpeed={1.5}
             simplifiedVfx={settings.simplifiedVfx}
             selectedUnitId={selected?.unitId ?? null}
+            onHoverUnit={(info) => {
+              if (!info) {
+                setHoverPayload(null);
+                return;
+              }
+              setHoverPayload({
+                kind: 'unit',
+                unit: info.unit,
+                team: info.team,
+                isOwn: false,
+                liveStats: info.liveStats,
+                hintText: isPlaying ? '战斗演示中 · 右键固定查看完整装备与属性' : '左键选中配装 · 右键固定详情面板',
+                x: info.clientX,
+                y: info.clientY,
+              });
+            }}
+            onRightClickUnit={(u, team) => {
+              setHoverPayload(null);
+              setInspectedUnit({ unit: u, team });
+            }}
             onSelectUnit={(u, team) => setSelected(u ? { unitId: u.instanceId, team } : null)}
             onHexClick={handleHexClick}
             onMoveUnit={(instanceId, ownRow, col) => {
@@ -331,6 +356,13 @@ export const SandboxView: React.FC<SandboxViewProps> = ({ settings, onUpdateSett
             }}
             onCombatComplete={() => setIsPlaying(false)}
           />
+          {inspectedUnit && (
+            <UnitInspectorCard
+              unit={inspectedUnit.unit}
+              team={inspectedUnit.team}
+              onClose={() => setInspectedUnit(null)}
+            />
+          )}
           <CombatStatsDrawer combatResult={combatResult} team0Label="我方(下)" team1Label="敌方(上)" />
         </main>
 
@@ -398,26 +430,52 @@ export const SandboxView: React.FC<SandboxViewProps> = ({ settings, onUpdateSett
                 {selectedUnit.items.map((id) => ITEM_BY_ID[id]?.name ?? id).join(' / ') || '无'}
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 4 }}>
-                {[...CRAFTED_ITEMS, ...EMBLEM_ITEMS].map((it) => (
-                  <button
-                    key={it.id}
-                    className="btn btn-sm"
-                    disabled={selectedUnit.items.length >= 3}
-                    style={{ fontSize: 10, padding: '3px 5px', borderLeft: `3px solid ${it.color}`, justifyContent: 'flex-start' }}
-                    title={it.description}
-                    onClick={() => {
-                      soundEngine.play('equip_item');
-                      mutateSelected((u) => (u.items.length < 3 ? { ...u, items: [...u.items, it.id] } : u));
-                    }}
-                  >
-                    {it.name}
-                  </button>
-                ))}
+                {[...CRAFTED_ITEMS, ...EMBLEM_ITEMS].map((it) => {
+                  const guide = getItemHumanGuide(it.id);
+                  const firstRole = guide.roles[0];
+                  return (
+                    <button
+                      key={it.id}
+                      className="btn btn-sm"
+                      disabled={selectedUnit.items.length >= 3}
+                      style={{
+                        fontSize: 10,
+                        padding: '3px 5px',
+                        borderLeft: `3px solid ${it.color}`,
+                        justifyContent: 'space-between',
+                        gap: 3,
+                      }}
+                      onMouseMove={(e) => setHoverPayload({ kind: 'item', itemId: it.id, hideEquipHint: true, x: e.clientX, y: e.clientY })}
+                      onMouseLeave={() => setHoverPayload(null)}
+                      onClick={() => {
+                        soundEngine.play('equip_item');
+                        mutateSelected((u) => (u.items.length < 3 ? { ...u, items: [...u.items, it.id] } : u));
+                      }}
+                    >
+                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{it.name}</span>
+                      {firstRole && (
+                        <span
+                          style={{
+                            fontSize: 9,
+                            padding: '0 3px',
+                            borderRadius: 3,
+                            color: ROLE_TAG_STYLE[firstRole].color,
+                            background: ROLE_TAG_STYLE[firstRole].bg,
+                            flexShrink: 0,
+                          }}
+                        >
+                          {firstRole}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
               </div>
             </div>
           )}
         </aside>
       </div>
+      <FloatingTooltip payload={hoverPayload} />
     </div>
   );
 };

@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import type { UnitInstance } from '@arena/shared';
 import { SeededRng } from '@arena/shared';
 import { MatchEngine } from '@arena/game-core';
 import { runAiTurnsForCurrentPhase } from '@arena/ai-sdk';
@@ -19,6 +20,8 @@ import {
 } from '../state/settings';
 import { AudioQuickButtons } from '../ui/AudioQuickButtons';
 import { CombatStatsDrawer } from '../ui/CombatStatsDrawer';
+import { FloatingTooltip, HoverPayload } from '../ui/FloatingTooltip';
+import { UnitInspectorCard } from '../ui/UnitInspectorCard';
 
 interface ReplayViewProps {
   settings: ClientSettings;
@@ -64,6 +67,8 @@ export const ReplayView: React.FC<ReplayViewProps> = ({ settings, onUpdateSettin
   const [autoAdvance, setAutoAdvance] = useState(false);
   const [replayNonce, setReplayNonce] = useState(0);
   const [combatClock, setCombatClock] = useState<{ cur: number; total: number }>({ cur: 0, total: 0 });
+  const [hoverPayload, setHoverPayload] = useState<HoverPayload | null>(null);
+  const [inspectedUnit, setInspectedUnit] = useState<{ unit: UnitInstance; team: 0 | 1 } | null>(null);
   const [loadMsg, setLoadMsg] = useState<string>('');
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const pendingRoundKeyRef = useRef<string | null>(new URLSearchParams(window.location.search).get('round'));
@@ -147,6 +152,8 @@ export const ReplayView: React.FC<ReplayViewProps> = ({ settings, onUpdateSettin
   const effectivePov = povId || activeReplay?.players[0]?.playerId || 'p0';
 
   useEffect(() => {
+    setHoverPayload(null);
+    setInspectedUnit(null);
     if (currentFrame?.auctionResult) {
       soundEngine.play('auction_gavel');
     }
@@ -424,12 +431,40 @@ export const ReplayView: React.FC<ReplayViewProps> = ({ settings, onUpdateSettin
                     combatPaused={paused}
                     simplifiedVfx={settings.simplifiedVfx}
                     allowDrag={false}
+                    onHoverUnit={(info) => {
+                      if (!info) {
+                        setHoverPayload(null);
+                        return;
+                      }
+                      setHoverPayload({
+                        kind: 'unit',
+                        unit: info.unit,
+                        team: info.team,
+                        isOwn: false,
+                        liveStats: info.liveStats,
+                        hintText: '回放模式 · 悬停实时查看装备与属性 · 右键固定详情卡片',
+                        x: info.clientX,
+                        y: info.clientY,
+                      });
+                    }}
+                    onRightClickUnit={(u, team) => {
+                      setHoverPayload(null);
+                      setInspectedUnit({ unit: u, team });
+                    }}
                     onCombatProgress={(cur, total) => setCombatClock({ cur, total })}
                     onCombatComplete={() => {
                       if (autoAdvance && verification && frameIdx < verification.frames.length - 1) {
                         setFrameIdx((i) => i + 1);
                       }
                     }}
+                  />
+                )}
+
+                {inspectedUnit && (
+                  <UnitInspectorCard
+                    unit={inspectedUnit.unit}
+                    team={inspectedUnit.team}
+                    onClose={() => setInspectedUnit(null)}
                   />
                 )}
 
@@ -488,6 +523,7 @@ export const ReplayView: React.FC<ReplayViewProps> = ({ settings, onUpdateSettin
           ))}
         </aside>
       </div>
+      <FloatingTooltip payload={hoverPayload} />
     </div>
   );
 };

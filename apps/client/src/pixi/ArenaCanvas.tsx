@@ -37,7 +37,13 @@ export interface ArenaCanvasProps {
   externalDragPoint?: { x: number; y: number } | null;
   allowDrag?: boolean;
   onSelectUnit?: (unit: UnitInstance | null, team: 0 | 1) => void;
-  onHoverUnit?: (info: { unit: UnitInstance; team: 0 | 1; clientX: number; clientY: number } | null) => void;
+  onHoverUnit?: (info: {
+    unit: UnitInstance;
+    team: 0 | 1;
+    clientX: number;
+    clientY: number;
+    liveStats?: { hp: number; maxHp: number; shield: number; mana: number; maxMana: number };
+  } | null) => void;
   onRightClickUnit?: (unit: UnitInstance, team: 0 | 1) => void;
   onHexClick?: (arenaRow: number, col: number) => void;
   onMoveUnit?: (instanceId: string, ownRow: number, col: number) => void;
@@ -419,6 +425,15 @@ interface ActiveVfx {
     | 'projectile'
     | 'ring'
     | 'float_text'
+    | 'vfx_shield_dome'
+    | 'vfx_heal_aura'
+    | 'vfx_whirlwind'
+    | 'vfx_slam'
+    | 'vfx_blast'
+    | 'vfx_poison_cloud'
+    | 'vfx_volley'
+    | 'vfx_cards'
+    | 'vfx_cc_bind'
     | 'spell_dark'
     | 'spell_astral'
     | 'spell_banner'
@@ -813,7 +828,19 @@ export const ArenaCanvas = forwardRef<ArenaCanvasHandle, ArenaCanvasProps>((prop
                 });
               } else if (ev.kind === 'heal' && target && ev.amount) {
                 target.hp = Math.min(target.maxHp, target.hp + ev.amount);
-                spawnBurst(target.x, target.y, '#34d399', 4, 48, 2.4);
+                spawnBurst(target.x, target.y, '#34d399', 5, 52, 2.5);
+                if (!p.simplifiedVfx && ev.amount >= 60) {
+                  vfxRef.current.push({
+                    kind: 'vfx_heal_aura',
+                    startT: ev.t,
+                    endT: ev.t + 0.52,
+                    x0: target.x,
+                    y0: target.y,
+                    color: '#34d399',
+                    secondaryColor: '#bbf7d0',
+                    radius: layout.radius * 0.95,
+                  });
+                }
                 vfxRef.current.push({
                   kind: 'float_text',
                   startT: ev.t,
@@ -827,13 +854,14 @@ export const ArenaCanvas = forwardRef<ArenaCanvasHandle, ArenaCanvasProps>((prop
                 target.shield += ev.amount;
                 if (!p.simplifiedVfx) {
                   vfxRef.current.push({
-                    kind: 'ring',
+                    kind: 'vfx_shield_dome',
                     startT: ev.t,
-                    endT: ev.t + 0.42,
+                    endT: ev.t + 0.52,
                     x0: target.x,
                     y0: target.y,
-                    color: '#e2e8f0',
-                    radius: layout.radius * 0.9,
+                    color: '#7dd3fc',
+                    secondaryColor: '#f8fafc',
+                    radius: layout.radius * 0.88,
                   });
                 }
               } else if ((ev.kind === 'cast' || ev.kind === 'trait_proc') && actor) {
@@ -844,30 +872,31 @@ export const ArenaCanvas = forwardRef<ArenaCanvasHandle, ArenaCanvasProps>((prop
                 const cx = ev.toRow !== undefined && ev.toCol !== undefined ? hexCenter(layout, ev.toRow, ev.toCol).x : actor.x;
                 const cy = ev.toRow !== undefined && ev.toCol !== undefined ? hexCenter(layout, ev.toRow, ev.toCol).y : actor.y;
                 const cid = actor.snap.championId;
+                const ctype = actor.snap.constructType;
                 const lbl = ev.label ?? '';
                 const isLegend = actor.snap.cost >= 5 || actor.snap.star === 3;
 
-                // Pick bespoke signature VFX + audio per champion/ability!
-                if (cid === 'minghuang' || lbl.includes('亡魂') || actor.snap.faction === 'nether_court') {
-                  soundEngine.play('cast_dark', { intensity: isLegend ? 1.3 : 1.0 });
+                // Clear semantic ability VFX archetype routing across all 40 champions & 3 constructs
+                if (cid === 'minghuang' || lbl.includes('亡魂')) {
+                  soundEngine.play('cast_dark', { intensity: 1.3 });
                   vfxRef.current.push({
                     kind: 'spell_dark',
                     startT: ev.t,
-                    endT: ev.t + 0.78,
+                    endT: ev.t + 0.82,
                     x0: cx,
                     y0: cy,
                     color: '#818cf8',
                     secondaryColor: '#c084fc',
-                    radius: layout.radius * (cid === 'minghuang' ? 2.55 : 1.5),
+                    radius: layout.radius * 2.55,
                   });
-                  spawnBurst(cx, cy, '#a855f7', isLegend ? 16 : 8, 120, 3.6);
-                  if (isLegend) shakeMagRef.current = Math.min(5.2, Math.max(shakeMagRef.current, 4.2));
+                  spawnBurst(cx, cy, '#a855f7', 16, 125, 3.6);
+                  shakeMagRef.current = Math.min(5.2, Math.max(shakeMagRef.current, 4.2));
                 } else if (cid === 'xingzhu' || lbl.includes('星落') || lbl.includes('星界')) {
                   soundEngine.play('cast_magic', { intensity: 1.3 });
                   vfxRef.current.push({
                     kind: 'spell_astral',
                     startT: ev.t,
-                    endT: ev.t + 0.82,
+                    endT: ev.t + 0.84,
                     x0: cx,
                     y0: cy,
                     x1: actor.x,
@@ -878,89 +907,272 @@ export const ArenaCanvas = forwardRef<ArenaCanvasHandle, ArenaCanvasProps>((prop
                   });
                   spawnBurst(cx, cy, '#7dd3fc', 16, 130, 3.4);
                   shakeMagRef.current = Math.min(5.2, Math.max(shakeMagRef.current, 3.8));
-                } else if (cid === 'zhanwang' || cid === 'tiexue' || lbl.includes('战旗') || lbl.includes('壁垒')) {
-                  soundEngine.play('cast_physical', { intensity: cid === 'zhanwang' ? 1.3 : 1.05 });
+                } else if (cid === 'zhanwang' || lbl.includes('战旗')) {
+                  soundEngine.play('cast_physical', { intensity: 1.3 });
                   vfxRef.current.push({
                     kind: 'spell_banner',
                     startT: ev.t,
-                    endT: ev.t + 0.72,
+                    endT: ev.t + 0.78,
                     x0: actor.x,
                     y0: actor.y,
-                    color: cid === 'zhanwang' ? '#f43f5e' : '#f59e0b',
+                    color: '#f43f5e',
                     secondaryColor: '#fde047',
-                    radius: layout.radius * 2.25,
+                    radius: layout.radius * 2.3,
                   });
-                  spawnBurst(actor.x, actor.y, '#fb923c', cid === 'zhanwang' ? 14 : 9, 115, 3.4);
-                  if (cid === 'zhanwang') shakeMagRef.current = Math.min(5.2, Math.max(shakeMagRef.current, 3.6));
+                  spawnBurst(actor.x, actor.y, '#fb923c', 15, 118, 3.5);
+                  shakeMagRef.current = Math.min(5.2, Math.max(shakeMagRef.current, 3.6));
                 } else if (cid === 'yueshi' || lbl.includes('月落')) {
                   soundEngine.play('cast_magic', { intensity: 1.15 });
                   vfxRef.current.push({
                     kind: 'spell_moon',
                     startT: ev.t,
-                    endT: ev.t + 0.72,
+                    endT: ev.t + 0.74,
                     x0: cx,
                     y0: cy,
                     color: '#6366f1',
                     secondaryColor: '#e879f9',
                     radius: layout.radius * 2.35,
                   });
-                  spawnBurst(cx, cy, '#c084fc', 12, 105, 3.0);
+                  spawnBurst(cx, cy, '#c084fc', 12, 108, 3.0);
                   shakeMagRef.current = Math.min(4.5, Math.max(shakeMagRef.current, 2.8));
                 } else if (cid === 'chuanyun' || cid === 'liuguang' || lbl.includes('贯穿') || lbl.includes('光束')) {
-                  soundEngine.play(cid === 'chuanyun' ? 'cast_physical' : 'cast_magic', { intensity: 1.15 });
+                  soundEngine.play(cid === 'chuanyun' ? 'cast_physical' : 'cast_magic', { intensity: 1.18 });
                   vfxRef.current.push({
                     kind: 'spell_beam',
                     startT: ev.t,
-                    endT: ev.t + 0.45,
+                    endT: ev.t + 0.48,
                     x0: actor.x,
                     y0: actor.y,
                     x1: cx,
                     y1: cy,
-                    color: cid === 'chuanyun' ? '#22d3ee' : '#38bdf8',
-                    secondaryColor: '#fef08a',
+                    color: cid === 'chuanyun' ? '#fbbf24' : '#38bdf8',
+                    secondaryColor: cid === 'chuanyun' ? '#fef9c3' : '#f472b6',
                   });
-                  spawnBurst(cx, cy, '#67e8f9', 10, 100, 2.8);
-                } else if (cid === 'yexiao' || cid === 'feisun' || cid === 'shuangya' || actor.snap.faction === 'night_pact') {
-                  soundEngine.play('cast_physical', { intensity: cid === 'yexiao' ? 1.2 : 0.95 });
+                  spawnBurst(cx, cy, cid === 'chuanyun' ? '#fde047' : '#67e8f9', 11, 105, 2.9);
+                } else if (
+                  cid === 'tielei' ||
+                  cid === 'yanmu' ||
+                  cid === 'maoding' ||
+                  cid === 'guzu' ||
+                  cid === 'hundeng' ||
+                  cid === 'yinling' ||
+                  ctype === 'heavy_bastion'
+                ) {
+                  // 护盾 / 守护穹顶类 (Shield Dome Archetype)
+                  soundEngine.play('cast_support', { intensity: 0.95 });
+                  const sCol =
+                    cid === 'yanmu'
+                      ? '#34d399'
+                      : cid === 'maoding' || ctype === 'heavy_bastion'
+                        ? '#f59e0b'
+                        : cid === 'guzu' || cid === 'hundeng'
+                          ? '#818cf8'
+                          : '#38bdf8';
                   vfxRef.current.push({
-                    kind: 'spell_shadow',
+                    kind: 'vfx_shield_dome',
                     startT: ev.t,
-                    endT: ev.t + 0.52,
+                    endT: ev.t + 0.72,
                     x0: actor.x,
                     y0: actor.y,
-                    x1: cx,
-                    y1: cy,
-                    color: '#c084fc',
-                    secondaryColor: '#fde047',
-                    radius: layout.radius * 1.15,
+                    color: sCol,
+                    secondaryColor: '#f8fafc',
+                    radius: layout.radius * 1.28,
                   });
-                  spawnBurst(cx, cy, '#d8b4fe', 10, 115, 3.0);
-                } else if (cid === 'gushu' || cid === 'lianjinshi' || cid === 'luming' || actor.snap.faction === 'emerald_grove') {
-                  soundEngine.play('cast_support', { intensity: actor.snap.cost >= 4 ? 1.15 : 0.9 });
+                  spawnBurst(actor.x, actor.y, sCol, 8, 65, 2.5);
+                } else if (cid === 'luming' || cid === 'taiwei' || cid === 'shuishou' || cid === 'lianjinshi') {
+                  // 治疗 / 生命光环 / 药剂类 (Healing Cross & Pool Archetype)
+                  soundEngine.play('cast_support', { intensity: cid === 'lianjinshi' ? 1.15 : 0.95 });
+                  const isGold = cid === 'lianjinshi' || cid === 'shuishou';
+                  vfxRef.current.push({
+                    kind: 'vfx_heal_aura',
+                    startT: ev.t,
+                    endT: ev.t + 0.78,
+                    x0: cid === 'lianjinshi' ? cx : actor.x,
+                    y0: cid === 'lianjinshi' ? cy : actor.y,
+                    x1: cid === 'luming' ? cx : undefined,
+                    y1: cid === 'luming' ? cy : undefined,
+                    color: isGold ? '#facc15' : '#10b981',
+                    secondaryColor: isGold ? '#fef08a' : '#86efac',
+                    radius: layout.radius * (cid === 'lianjinshi' ? 2.15 : 1.35),
+                  });
+                  spawnBurst(actor.x, actor.y, isGold ? '#fde047' : '#34d399', 10, 75, 2.8);
+                } else if (cid === 'gushu') {
+                  // 古树扎根: 缠绕藤蔓 + 群疗自然阵
+                  soundEngine.play('cast_support', { intensity: 1.2 });
                   vfxRef.current.push({
                     kind: 'spell_nature',
                     startT: ev.t,
-                    endT: ev.t + 0.68,
-                    x0: cid === 'lianjinshi' ? cx : actor.x,
-                    y0: cid === 'lianjinshi' ? cy : actor.y,
-                    color: cid === 'lianjinshi' ? '#facc15' : '#10b981',
-                    secondaryColor: cid === 'lianjinshi' ? '#fef08a' : '#86efac',
-                    radius: layout.radius * (actor.snap.cost >= 4 ? 2.1 : 1.35),
+                    endT: ev.t + 0.82,
+                    x0: actor.x,
+                    y0: actor.y,
+                    color: '#10b981',
+                    secondaryColor: '#fde047',
+                    radius: layout.radius * 2.2,
                   });
-                  spawnBurst(cx, cy, cid === 'lianjinshi' ? '#fde047' : '#34d399', 10, 80, 2.8);
-                } else if (cid === 'tiangong' || cid === 'cihe' || actor.snap.faction === 'clockwork_forge') {
-                  soundEngine.play('cast_magic', { intensity: 1.05 });
+                  spawnBurst(actor.x, actor.y, '#34d399', 14, 95, 3.0);
+                } else if (cid === 'tiexue' || cid === 'tongquan') {
+                  // 重击震地裂纹 + 嘲讽震波 (Seismic Slam Archetype)
+                  soundEngine.play('cast_physical', { intensity: cid === 'tiexue' ? 1.15 : 1.0 });
+                  vfxRef.current.push({
+                    kind: 'vfx_slam',
+                    startT: ev.t,
+                    endT: ev.t + 0.68,
+                    x0: cid === 'tongquan' ? cx : actor.x,
+                    y0: cid === 'tongquan' ? cy : actor.y,
+                    color: cid === 'tiexue' ? '#f59e0b' : '#ea580c',
+                    secondaryColor: '#fef08a',
+                    radius: layout.radius * (cid === 'tiexue' ? 2.1 : 1.35),
+                  });
+                  if (cid === 'tiexue') {
+                    vfxRef.current.push({
+                      kind: 'vfx_shield_dome',
+                      startT: ev.t,
+                      endT: ev.t + 0.68,
+                      x0: actor.x,
+                      y0: actor.y,
+                      color: '#f59e0b',
+                      secondaryColor: '#fef08a',
+                      radius: layout.radius * 1.32,
+                    });
+                  }
+                  spawnBurst(cx, cy, '#fbbf24', 12, 110, 3.2);
+                  shakeMagRef.current = Math.min(4.6, Math.max(shakeMagRef.current, 2.8));
+                } else if (cid === 'chiyu' || cid === 'fenfeng' || cid === 'fengxing' || cid === 'huiya') {
+                  // 近战顺劈 / 旋风斩类 (Whirlwind Cleave Archetype)
+                  soundEngine.play('cast_physical', { intensity: cid === 'fenfeng' ? 1.12 : 0.95 });
+                  const wCol = cid === 'fengxing' ? '#06b6d4' : cid === 'fenfeng' ? '#f97316' : '#f43f5e';
+                  vfxRef.current.push({
+                    kind: 'vfx_whirlwind',
+                    startT: ev.t,
+                    endT: ev.t + 0.56,
+                    x0: actor.x,
+                    y0: actor.y,
+                    color: wCol,
+                    secondaryColor: cid === 'fengxing' ? '#e0f2fe' : '#fde047',
+                    radius: layout.radius * (cid === 'fenfeng' ? 1.65 : 1.35),
+                  });
+                  spawnBurst(actor.x, actor.y, wCol, 10, 105, 2.8);
+                } else if (cid === 'huochong' || cid === 'huoyao') {
+                  // 火焰爆破 / 榴弹冲击波类 (Fiery Explosion Archetype)
+                  soundEngine.play('cast_physical', { intensity: 1.08 });
+                  vfxRef.current.push({
+                    kind: 'vfx_blast',
+                    startT: ev.t,
+                    endT: ev.t + 0.62,
+                    x0: cx,
+                    y0: cy,
+                    color: '#f97316',
+                    secondaryColor: '#fef08a',
+                    radius: layout.radius * 1.65,
+                  });
+                  spawnBurst(cx, cy, '#fb923c', 13, 125, 3.2);
+                  shakeMagRef.current = Math.min(4.0, Math.max(shakeMagRef.current, 2.2));
+                } else if (cid === 'duya') {
+                  // 剧毒迷雾毒云类 (Bubbling Poison Cloud Archetype)
+                  soundEngine.play('cast_dark', { intensity: 0.95 });
+                  vfxRef.current.push({
+                    kind: 'vfx_poison_cloud',
+                    startT: ev.t,
+                    endT: ev.t + 0.85,
+                    x0: cx,
+                    y0: cy,
+                    color: '#84cc16',
+                    secondaryColor: '#a855f7',
+                    radius: layout.radius * 1.75,
+                  });
+                  spawnBurst(cx, cy, '#a3e635', 10, 70, 2.8);
+                } else if (cid === 'dutu') {
+                  // 赌徒幸运三色飞牌 (Fate Cards Fan Archetype)
+                  soundEngine.play('cast_magic', { intensity: 1.0 });
+                  vfxRef.current.push({
+                    kind: 'vfx_cards',
+                    startT: ev.t,
+                    endT: ev.t + 0.56,
+                    x0: actor.x,
+                    y0: actor.y,
+                    x1: cx,
+                    y1: cy,
+                    color: '#fde047',
+                    secondaryColor: '#f43f5e',
+                  });
+                  spawnBurst(cx, cy, '#fde047', 9, 95, 2.8);
+                } else if (cid === 'qingzhi' || cid === 'bailing' || cid === 'yenu' || cid === 'xinghuo' || ctype === 'auto_turret') {
+                  // 多重箭雨 / 狙击 / 奥术连发类 (Ranged Volley Archetype)
+                  soundEngine.play(cid === 'xinghuo' ? 'cast_magic' : 'attack_ranged', { intensity: 1.1 });
+                  const vCol =
+                    cid === 'qingzhi'
+                      ? '#4ade80'
+                      : cid === 'yenu'
+                        ? '#e879f9'
+                        : cid === 'xinghuo'
+                          ? '#38bdf8'
+                          : ctype === 'auto_turret'
+                            ? '#fb923c'
+                            : '#67e8f9';
+                  vfxRef.current.push({
+                    kind: 'vfx_volley',
+                    startT: ev.t,
+                    endT: ev.t + 0.44,
+                    x0: actor.x,
+                    y0: actor.y,
+                    x1: cx,
+                    y1: cy,
+                    color: vCol,
+                    secondaryColor: '#ffffff',
+                  });
+                  spawnBurst(cx, cy, vCol, 8, 95, 2.5);
+                } else if (cid === 'xingfu' || cid === 'zhougu') {
+                  // 控制禁锢 / 诅咒法阵类 (CC Gravity Bind / Curse Archetype)
+                  soundEngine.play('cast_dark', { intensity: 1.05 });
+                  vfxRef.current.push({
+                    kind: 'vfx_cc_bind',
+                    startT: ev.t,
+                    endT: ev.t + 0.72,
+                    x0: cx,
+                    y0: cy,
+                    color: cid === 'xingfu' ? '#60a5fa' : '#a855f7',
+                    secondaryColor: cid === 'xingfu' ? '#e0e7ff' : '#c084fc',
+                    radius: layout.radius * (cid === 'zhougu' ? 1.6 : 1.25),
+                  });
+                  spawnBurst(cx, cy, cid === 'xingfu' ? '#818cf8' : '#c084fc', 10, 85, 2.7);
+                } else if (cid === 'yexiao' || cid === 'feisun' || cid === 'shuangya' || cid === 'heiyu' || cid === 'fengji') {
+                  // 刺客突袭 / 影刃交叉瞬斩类 (Assassin Shadow Cross-Slash Archetype)
+                  soundEngine.play('cast_physical', { intensity: cid === 'yexiao' ? 1.25 : 1.0 });
+                  const aCol =
+                    cid === 'feisun'
+                      ? '#38bdf8'
+                      : cid === 'fengji'
+                        ? '#4ade80'
+                        : cid === 'shuangya'
+                          ? '#f43f5e'
+                          : '#c084fc';
+                  vfxRef.current.push({
+                    kind: 'spell_shadow',
+                    startT: ev.t,
+                    endT: ev.t + 0.54,
+                    x0: actor.x,
+                    y0: actor.y,
+                    x1: cx,
+                    y1: cy,
+                    color: aCol,
+                    secondaryColor: cid === 'yexiao' ? '#fde047' : '#ffffff',
+                    radius: layout.radius * 1.2,
+                  });
+                  spawnBurst(cx, cy, aCol, 11, 120, 3.0);
+                } else if (cid === 'tiangong' || cid === 'cihe' || ctype === 'energy_nexus') {
+                  // 电磁脉冲 / 机械超载雷弧类 (Clockwork EMP Lightning Archetype)
+                  soundEngine.play('cast_magic', { intensity: cid === 'tiangong' ? 1.18 : 1.02 });
                   vfxRef.current.push({
                     kind: 'spell_mech',
                     startT: ev.t,
-                    endT: ev.t + 0.58,
+                    endT: ev.t + 0.64,
                     x0: cx,
                     y0: cy,
                     color: '#f59e0b',
                     secondaryColor: '#38bdf8',
-                    radius: layout.radius * (actor.snap.cost >= 4 ? 2.1 : 1.45),
+                    radius: layout.radius * (cid === 'tiangong' ? 2.15 : 1.65),
                   });
-                  spawnBurst(cx, cy, '#38bdf8', 10, 95, 2.8);
+                  spawnBurst(cx, cy, '#38bdf8', 12, 105, 2.9);
                 } else {
                   soundEngine.play(actor.snap.role === 'caster' || actor.snap.role === 'support' ? 'cast_magic' : 'cast_physical', { intensity: 0.9 });
                   const fCol = TRAIT_BY_ID[actor.snap.faction]?.color ?? '#38bdf8';
@@ -1426,6 +1638,242 @@ export const ArenaCanvas = forwardRef<ArenaCanvasHandle, ArenaCanvasProps>((prop
                 ctx.beginPath();
                 ctx.arc(px, py, 4.8, 0, Math.PI * 2);
                 ctx.fill();
+              } else if (v.kind === 'vfx_shield_dome') {
+                // 护盾类：六边形能量护罩穹顶 + 顶部盾牌徽纹
+                const r = (v.radius ?? 46) * (0.78 + prog * 0.28);
+                ctx.save();
+                ctx.translate(v.x0, v.y0 - layout.radius * 0.14);
+                traceHexPath(ctx, 0, 0, r);
+                const sg = ctx.createRadialGradient(0, -r * 0.2, r * 0.1, 0, 0, r);
+                sg.addColorStop(0, 'rgba(248, 250, 252, 0.08)');
+                sg.addColorStop(0.65, `${v.color}36`);
+                sg.addColorStop(1, `${v.color}88`);
+                ctx.fillStyle = sg;
+                ctx.fill();
+                ctx.strokeStyle = v.secondaryColor ?? '#f8fafc';
+                ctx.lineWidth = 2.6 * alpha;
+                ctx.stroke();
+                traceHexPath(ctx, 0, 0, r * 0.72);
+                ctx.strokeStyle = v.color;
+                ctx.lineWidth = 1.4 * alpha;
+                ctx.stroke();
+                // Ascending shield chevron
+                const cyShift = -prog * 14;
+                ctx.beginPath();
+                ctx.moveTo(-8, cyShift + 4);
+                ctx.lineTo(0, cyShift - 4);
+                ctx.lineTo(8, cyShift + 4);
+                ctx.strokeStyle = '#ffffff';
+                ctx.lineWidth = 2.4 * alpha;
+                ctx.lineCap = 'round';
+                ctx.stroke();
+                ctx.restore();
+              } else if (v.kind === 'vfx_heal_aura') {
+                // 治疗/回复类：柔和绿金光柱 + 上升「+」十字星芒 + 可选生命链接线
+                const r = (v.radius ?? 56) * (0.5 + prog * 0.58);
+                if (v.x1 !== undefined && v.y1 !== undefined) {
+                  ctx.strokeStyle = v.color;
+                  ctx.lineWidth = 4.5 * alpha;
+                  ctx.beginPath();
+                  ctx.moveTo(v.x0, v.y0);
+                  ctx.lineTo(v.x1, v.y1);
+                  ctx.stroke();
+                  ctx.strokeStyle = '#ffffff';
+                  ctx.lineWidth = 1.8 * alpha;
+                  ctx.stroke();
+                }
+                const hg = ctx.createRadialGradient(v.x0, v.y0, 4, v.x0, v.y0, r);
+                hg.addColorStop(0, `${v.color}48`);
+                hg.addColorStop(0.7, `${v.color}18`);
+                hg.addColorStop(1, 'rgba(0,0,0,0)');
+                ctx.fillStyle = hg;
+                ctx.beginPath();
+                ctx.arc(v.x0, v.y0, r, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.strokeStyle = v.color;
+                ctx.lineWidth = 2.2 * alpha;
+                ctx.beginPath();
+                ctx.ellipse(v.x0, v.y0 + 10, r * 0.78, r * 0.34, 0, 0, Math.PI * 2);
+                ctx.stroke();
+                // 4 rising green/gold '+' healing crosses
+                const offsets = [
+                  [-16, -4],
+                  [14, -10],
+                  [0, -18],
+                  [-8, 6],
+                ];
+                ctx.strokeStyle = v.secondaryColor ?? '#bbf7d0';
+                ctx.lineWidth = 2.4;
+                ctx.lineCap = 'round';
+                for (let k = 0; k < offsets.length; k++) {
+                  const px = v.x0 + offsets[k][0];
+                  const py = v.y0 + offsets[k][1] - prog * (28 + k * 6);
+                  const arm = 4.5;
+                  ctx.beginPath();
+                  ctx.moveTo(px - arm, py);
+                  ctx.lineTo(px + arm, py);
+                  ctx.moveTo(px, py - arm);
+                  ctx.lineTo(px, py + arm);
+                  ctx.stroke();
+                }
+              } else if (v.kind === 'vfx_whirlwind') {
+                // 近战顺劈/旋风斩类：270°高速双弧刀光旋转
+                const r = (v.radius ?? 62) * (0.55 + prog * 0.52);
+                ctx.save();
+                ctx.translate(v.x0, v.y0);
+                ctx.rotate(prog * Math.PI * 2.4);
+                for (let k = 0; k < 2; k++) {
+                  const baseA = k * Math.PI;
+                  ctx.beginPath();
+                  ctx.arc(0, 0, r, baseA, baseA + 2.15);
+                  ctx.strokeStyle = v.color;
+                  ctx.lineWidth = 7 * alpha;
+                  ctx.lineCap = 'round';
+                  ctx.stroke();
+                  ctx.beginPath();
+                  ctx.arc(0, 0, r * 0.84, baseA + 0.15, baseA + 1.85);
+                  ctx.strokeStyle = v.secondaryColor ?? '#fde047';
+                  ctx.lineWidth = 3 * alpha;
+                  ctx.stroke();
+                }
+                ctx.restore();
+              } else if (v.kind === 'vfx_slam') {
+                // 重击震地类：放射状裂地折线 + 厚重冲击圆环
+                const r = (v.radius ?? 76) * (0.32 + prog * 0.78);
+                ctx.fillStyle = 'rgba(245, 158, 11, 0.16)';
+                ctx.beginPath();
+                ctx.arc(v.x0, v.y0, r, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.strokeStyle = v.color;
+                ctx.lineWidth = 4.5 * alpha;
+                ctx.stroke();
+                for (let k = 0; k < 7; k++) {
+                  const a = (Math.PI * 2 * k) / 7 + 0.2;
+                  const midR = r * 0.52;
+                  ctx.beginPath();
+                  ctx.moveTo(v.x0, v.y0);
+                  ctx.lineTo(v.x0 + Math.cos(a + 0.16) * midR, v.y0 + Math.sin(a + 0.16) * midR);
+                  ctx.lineTo(v.x0 + Math.cos(a - 0.08) * r * 0.96, v.y0 + Math.sin(a - 0.08) * r * 0.96);
+                  ctx.strokeStyle = k % 2 === 0 ? (v.secondaryColor ?? '#fef08a') : v.color;
+                  ctx.lineWidth = 2.6 * alpha;
+                  ctx.stroke();
+                }
+              } else if (v.kind === 'vfx_blast') {
+                // 火焰爆破/榴弹类：多角烈焰爆裂星芒 + 滚滚热浪环
+                const r = (v.radius ?? 74) * (0.28 + prog * 0.82);
+                const bg = ctx.createRadialGradient(v.x0, v.y0, 2, v.x0, v.y0, r);
+                bg.addColorStop(0, 'rgba(254, 249, 195, 0.85)');
+                bg.addColorStop(0.45, 'rgba(249, 115, 22, 0.55)');
+                bg.addColorStop(1, 'rgba(185, 28, 28, 0)');
+                ctx.fillStyle = bg;
+                ctx.beginPath();
+                ctx.arc(v.x0, v.y0, r, 0, Math.PI * 2);
+                ctx.fill();
+                // 8-point fiery starburst
+                ctx.beginPath();
+                for (let i = 0; i < 16; i++) {
+                  const a = (Math.PI * i) / 8 + prog * 0.8;
+                  const rr = i % 2 === 0 ? r * 0.95 : r * 0.44;
+                  const bx = v.x0 + Math.cos(a) * rr;
+                  const by = v.y0 + Math.sin(a) * rr;
+                  if (i === 0) ctx.moveTo(bx, by);
+                  else ctx.lineTo(bx, by);
+                }
+                ctx.closePath();
+                ctx.strokeStyle = v.secondaryColor ?? '#fef08a';
+                ctx.lineWidth = 2.4 * alpha;
+                ctx.stroke();
+              } else if (v.kind === 'vfx_poison_cloud') {
+                // 剧毒迷雾类：荧光绿毒云 + 5个上升膨胀毒泡
+                const r = (v.radius ?? 78) * (0.45 + prog * 0.62);
+                const pg = ctx.createRadialGradient(v.x0, v.y0, 6, v.x0, v.y0, r);
+                pg.addColorStop(0, 'rgba(163, 230, 53, 0.42)');
+                pg.addColorStop(0.6, 'rgba(147, 51, 234, 0.28)');
+                pg.addColorStop(1, 'rgba(20, 83, 45, 0)');
+                ctx.fillStyle = pg;
+                ctx.beginPath();
+                ctx.arc(v.x0, v.y0, r, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.strokeStyle = v.color;
+                ctx.lineWidth = 2.4 * alpha;
+                ctx.setLineDash([7, 6]);
+                ctx.stroke();
+                ctx.setLineDash([]);
+                for (let b = 0; b < 5; b++) {
+                  const ba = b * 1.25 + prog * 1.2;
+                  const bx = v.x0 + Math.cos(ba) * r * (0.28 + (b % 3) * 0.2);
+                  const by = v.y0 + Math.sin(ba) * r * 0.35 - prog * 22;
+                  ctx.strokeStyle = '#bef264';
+                  ctx.lineWidth = 1.8 * alpha;
+                  ctx.beginPath();
+                  ctx.arc(bx, by, 4 + (b % 3) * 2.5, 0, Math.PI * 2);
+                  ctx.stroke();
+                }
+              } else if (v.kind === 'vfx_volley' && v.x1 !== undefined && v.y1 !== undefined) {
+                // 多重箭雨/奥术飞弹类：3道平行高速发光箭矢/飞弹流
+                const ang = Math.atan2(v.y1 - v.y0, v.x1 - v.x0);
+                const perpX = -Math.sin(ang);
+                const perpY = Math.cos(ang);
+                for (let k = -1; k <= 1; k++) {
+                  const off = k * 10;
+                  const pDelay = Math.max(0, Math.min(1, prog * 1.25 - Math.abs(k) * 0.12));
+                  const sx = v.x0 + perpX * off;
+                  const sy = v.y0 + perpY * off;
+                  const ex = sx + (v.x1 - v.x0) * pDelay;
+                  const ey = sy + (v.y1 - v.y0) * pDelay;
+                  const tailP = Math.max(0, pDelay - 0.36);
+                  const tx = sx + (v.x1 - v.x0) * tailP;
+                  const ty = sy + (v.y1 - v.y0) * tailP;
+                  ctx.strokeStyle = v.color;
+                  ctx.lineWidth = 3.6;
+                  ctx.lineCap = 'round';
+                  ctx.beginPath();
+                  ctx.moveTo(tx, ty);
+                  ctx.lineTo(ex, ey);
+                  ctx.stroke();
+                  ctx.fillStyle = v.secondaryColor ?? '#ffffff';
+                  ctx.beginPath();
+                  ctx.arc(ex, ey, 3.6, 0, Math.PI * 2);
+                  ctx.fill();
+                }
+              } else if (v.kind === 'vfx_cards' && v.x1 !== undefined && v.y1 !== undefined) {
+                // 赌徒三色飞牌：金 / 红 / 蓝 3张旋转发光纸牌扇形飞出
+                const cardColors = ['#fde047', '#f43f5e', '#38bdf8'];
+                const baseAng = Math.atan2(v.y1 - v.y0, v.x1 - v.x0);
+                const dist = Math.hypot(v.x1 - v.x0, v.y1 - v.y0);
+                for (let k = 0; k < 3; k++) {
+                  const spread = (k - 1) * 0.24;
+                  const cx = v.x0 + Math.cos(baseAng + spread) * dist * prog;
+                  const cy = v.y0 + Math.sin(baseAng + spread) * dist * prog;
+                  ctx.save();
+                  ctx.translate(cx, cy);
+                  ctx.rotate(prog * 8 + k);
+                  ctx.fillStyle = cardColors[k];
+                  ctx.strokeStyle = '#ffffff';
+                  ctx.lineWidth = 1.4;
+                  ctx.fillRect(-5, -7, 10, 14);
+                  ctx.strokeRect(-5, -7, 10, 14);
+                  ctx.restore();
+                }
+              } else if (v.kind === 'vfx_cc_bind') {
+                // 控制禁锢/诅咒类：向心收缩的锁链符文环 + 旋转禁锢四角星
+                const r = (v.radius ?? 56) * (1.28 - prog * 0.56);
+                ctx.save();
+                ctx.translate(v.x0, v.y0);
+                ctx.strokeStyle = v.color;
+                ctx.lineWidth = 3.2 * alpha;
+                ctx.setLineDash([8, 5]);
+                ctx.beginPath();
+                ctx.arc(0, 0, r, 0, Math.PI * 2);
+                ctx.stroke();
+                ctx.setLineDash([]);
+                ctx.rotate(prog * 3.5);
+                ctx.strokeStyle = v.secondaryColor ?? '#e0e7ff';
+                ctx.lineWidth = 2.2 * alpha;
+                ctx.strokeRect(-r * 0.58, -r * 0.58, r * 1.16, r * 1.16);
+                ctx.rotate(Math.PI / 4);
+                ctx.strokeRect(-r * 0.58, -r * 0.58, r * 1.16, r * 1.16);
+                ctx.restore();
               } else if (v.kind === 'spell_dark') {
                 // 冥皇亡魂降临: swirling dark-violet storm vortex + ghostly spikes
                 const r = (v.radius ?? 90) * (0.35 + prog * 0.75);
@@ -1766,10 +2214,10 @@ export const ArenaCanvas = forwardRef<ArenaCanvasHandle, ArenaCanvasProps>((prop
     if (props.onHoverUnit) {
       if (props.mode === 'combat' && props.combatResult) {
         let hit: LiveCombatActor | null = null;
-        let bestD2 = (layout.radius * 0.95) ** 2;
+        let bestD2 = (layout.radius * 1.12) ** 2;
         for (const a of actorsRef.current.values()) {
           if (!a.alive && !a.reviving) continue;
-          const d2 = (pt.x - a.x) ** 2 + (pt.y - a.y) ** 2;
+          const d2 = (pt.x - a.x) ** 2 + (pt.y - (a.y - layout.radius * 0.22)) ** 2;
           if (d2 < bestD2) {
             bestD2 = d2;
             hit = a;
@@ -1790,6 +2238,13 @@ export const ArenaCanvas = forwardRef<ArenaCanvasHandle, ArenaCanvasProps>((prop
             team: hit.snap.team,
             clientX: e.clientX,
             clientY: e.clientY,
+            liveStats: {
+              hp: hit.hp,
+              maxHp: hit.maxHp,
+              shield: hit.shield,
+              mana: hit.mana,
+              maxMana: hit.maxMana,
+            },
           });
         } else {
           props.onHoverUnit(null);
@@ -1837,10 +2292,10 @@ export const ArenaCanvas = forwardRef<ArenaCanvasHandle, ArenaCanvasProps>((prop
 
     if (props.mode === 'combat' && props.combatResult) {
       let hit: LiveCombatActor | null = null;
-      let bestD2 = (layout.radius * 0.95) ** 2;
+      let bestD2 = (layout.radius * 1.12) ** 2;
       for (const a of actorsRef.current.values()) {
         if (!a.alive && !a.reviving) continue;
-        const d2 = (pt.x - a.x) ** 2 + (pt.y - a.y) ** 2;
+        const d2 = (pt.x - a.x) ** 2 + (pt.y - (a.y - layout.radius * 0.22)) ** 2;
         if (d2 < bestD2) {
           bestD2 = d2;
           hit = a;

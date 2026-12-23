@@ -170,12 +170,40 @@ export const GameView: React.FC<GameViewProps> = ({
 
   const dispatchAction = useCallback(
     (action: PlayerAction, successNote?: string) => {
-      if (activeCombat) {
-        showToast('战斗进行中，请等待结束或点击顶部「跳过回放」后再操作');
-        return false;
-      }
       const eng = sessionRef.current!.engine;
-      const levelBefore = eng.getPlayer(HUMAN_ID)?.level ?? 1;
+      const human = eng.getPlayer(HUMAN_ID);
+      if (activeCombat) {
+        if (!human?.alive) {
+          showToast('你已被淘汰，可观看或点击「快进至终局」');
+          return false;
+        }
+        if (eng.phase !== 'planning') {
+          showToast(
+            eng.phase === 'auction'
+              ? '本回合战后进入公共拍卖，请稍候或点击「跳过回放」'
+              : eng.phase === 'augment_select'
+                ? '本回合战后进入强化符文选择，请稍候或点击「跳过回放」'
+                : '本局已决出胜负，请点击「跳过回放」查看结算'
+          );
+          return false;
+        }
+        const isBenchUnit = (uid: string) => human.bench.some((u) => u.instanceId === uid);
+        const allowedInCombat =
+          action.type === 'BUY_SHOP' ||
+          action.type === 'REFRESH_SHOP' ||
+          action.type === 'BUY_XP' ||
+          action.type === 'TOGGLE_LOCK_SHOP' ||
+          action.type === 'COMBINE_ITEMS' ||
+          (action.type === 'SELL_UNIT' && isBenchUnit(action.instanceId)) ||
+          (action.type === 'MOVE_TO_BENCH' && isBenchUnit(action.instanceId)) ||
+          ((action.type === 'EQUIP_ITEM' || action.type === 'USE_CONSUMABLE') && isBenchUnit(action.targetInstanceId));
+
+        if (!allowedInCombat) {
+          showToast('战斗中暂不可调整场上参战棋子，可继续买牌(1-5)、卖备战席(E)、刷新(D)与升级(F)');
+          return false;
+        }
+      }
+      const levelBefore = human?.level ?? 1;
       const res = eng.applyAction(HUMAN_ID, action);
       if (!res.ok) {
         showToast(res.reason ?? '操作无效');
@@ -371,7 +399,7 @@ export const GameView: React.FC<GameViewProps> = ({
         setViewingPlayerId(HUMAN_ID);
         return;
       }
-      if (activeCombat || engine.phase !== 'planning' || !humanInternal.alive) return;
+      if (engine.phase !== 'planning' || !humanInternal.alive) return;
 
       // Determine active target unit for W/E: hovered own unit first (TFT feel!), else right-clicked inspected unit or selected unit
       const hoveredOwnUnit = hoverPayload?.kind === 'unit' && hoverPayload.isOwn ? hoverPayload.unit : null;
@@ -389,6 +417,10 @@ export const GameView: React.FC<GameViewProps> = ({
       } else if (e.code === settings.hotkeys.buyXp) {
         dispatchAction({ type: 'BUY_XP' });
       } else if (e.code === 'KeyW' && targetUnit) {
+        if (activeCombat) {
+          showToast('战斗中暂不可上下阵，可继续买牌(1-5)、卖备战席(E)、刷新(D)与升级(F)');
+          return;
+        }
         if (targetUnit.location === 'bench') {
           handleQuickDeployUnit(targetUnit);
         } else {
@@ -649,7 +681,7 @@ export const GameView: React.FC<GameViewProps> = ({
           <button className="btn btn-sm" onClick={onExitMenu}>
             ← 主菜单
           </button>
-          <span className="round-pill">回合 {engine.roundKey}</span>
+          <span className="round-pill">回合 {activeCombat ? activeCombat.roundKey : engine.roundKey}</span>
           <span className={`phase-badge ${activeCombat ? 'combat' : engine.phase === 'auction' ? 'auction' : ''}`}>
             {activeCombat
               ? `战斗中 · vs ${activeCombat.opponentName} (${combatClock.cur.toFixed(1)}s / ${combatClock.total.toFixed(1)}s)`
@@ -838,6 +870,12 @@ export const GameView: React.FC<GameViewProps> = ({
 
         {/* Center: PixiJS 8 8x7 Hex Arena */}
         <main className="arena-stage">
+          {activeCombat && engine.phase === 'planning' && humanInternal.alive && (
+            <div className="arena-stage-header" style={{ color: '#a7f3d0', borderBottomColor: 'rgba(16,185,129,0.35)' }}>
+              <span>战斗进行中 · 你可以同步买牌(1-5)、卖备战席(E)、刷新商店(D)、买经验升级(F)与合成装备（战后立即生效）</span>
+            </div>
+          )}
+
           {!isViewingSelf && !activeCombat && (
             <div className="arena-stage-header">
               <span>正在侦察对手：{viewingPlayer.name}</span>
@@ -900,13 +938,18 @@ export const GameView: React.FC<GameViewProps> = ({
                 setHoverPayload((prev) => (prev?.kind === 'unit' ? null : prev));
                 return;
               }
-              const heldItemId = isViewingSelf && selectedItemIndex !== null ? humanInternal.itemsInventory[selectedItemIndex] ?? null : null;
+              const heldItemId =
+                isViewingSelf && !activeCombat && selectedItemIndex !== null
+                  ? humanInternal.itemsInventory[selectedItemIndex] ?? null
+                  : null;
               setHoverPayload({
                 kind: 'unit',
                 unit: info.unit,
                 team: info.team,
                 isOwn: isViewingSelf && info.team === 0 && !activeCombat,
                 heldItemId,
+                liveStats: info.liveStats,
+                hintText: activeCombat ? '战斗中 · 右键固定查看该棋子装备与技能详情' : undefined,
                 x: info.clientX,
                 y: info.clientY,
               });
@@ -1166,7 +1209,7 @@ export const GameView: React.FC<GameViewProps> = ({
                     key={`${iid}_${idx}`}
                     data-item-index={idx}
                     onPointerDown={(e) => {
-                      if (e.button !== 0 || activeCombat || engine.phase !== 'planning') return;
+                      if (e.button !== 0 || engine.phase !== 'planning' || !humanInternal.alive) return;
                       e.preventDefault();
                       setPointerDrag({
                         kind: 'item',
@@ -1229,7 +1272,7 @@ export const GameView: React.FC<GameViewProps> = ({
                     touchAction: 'none',
                   }}
                   onPointerDown={(e) => {
-                    if (e.button !== 0 || !unit || activeCombat || engine.phase !== 'planning') return;
+                    if (e.button !== 0 || !unit || engine.phase !== 'planning' || !humanInternal.alive) return;
                     if (selectedItemIndex !== null) return; // let click equip the selected item!
                     e.preventDefault();
                     setPointerDrag({
@@ -1355,14 +1398,14 @@ export const GameView: React.FC<GameViewProps> = ({
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 5, marginTop: 6 }}>
               <button
                 className="btn btn-cyan btn-sm"
-                disabled={Boolean(activeCombat) || engine.phase !== 'planning' || obs.self.level >= 9 || obs.self.gold < 4}
+                disabled={engine.phase !== 'planning' || !humanInternal.alive || obs.self.level >= 9 || obs.self.gold < 4}
                 onClick={() => dispatchAction({ type: 'BUY_XP' })}
               >
                 买经验 4g (F)
               </button>
               <button
                 className="btn btn-gold btn-sm"
-                disabled={Boolean(activeCombat) || engine.phase !== 'planning' || obs.self.gold < obs.self.refreshCost}
+                disabled={engine.phase !== 'planning' || !humanInternal.alive || obs.self.gold < obs.self.refreshCost}
                 onClick={() => dispatchAction({ type: 'REFRESH_SHOP' })}
               >
                 刷新 {obs.self.refreshCost}g (D)
@@ -1373,7 +1416,7 @@ export const GameView: React.FC<GameViewProps> = ({
               <button
                 className={`btn btn-sm ${obs.self.shopLocked ? 'btn-gold' : ''}`}
                 style={{ padding: '2px 8px', fontSize: 11 }}
-                disabled={Boolean(activeCombat) || engine.phase !== 'planning'}
+                disabled={engine.phase !== 'planning' || !humanInternal.alive}
                 onClick={() => dispatchAction({ type: 'TOGGLE_LOCK_SHOP' })}
               >
                 {obs.self.shopLocked ? '已锁定商店' : '锁定商店'}
@@ -1402,7 +1445,7 @@ export const GameView: React.FC<GameViewProps> = ({
                   }}
                   onMouseLeave={() => setHoverPayload(null)}
                   onClick={() => {
-                    if (!slot.purchased && def && !activeCombat && engine.phase === 'planning') {
+                    if (!slot.purchased && def && engine.phase === 'planning' && humanInternal.alive) {
                       setHoverPayload(null);
                       dispatchAction({ type: 'BUY_SHOP', slotIndex: slot.slotIndex });
                     }

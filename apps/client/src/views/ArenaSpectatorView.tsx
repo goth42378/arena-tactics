@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import type { AuctionResult, CombatResult, TraitId } from '@arena/shared';
+import type { AuctionResult, CombatResult, TraitId, UnitInstance } from '@arena/shared';
 import { SeededRng } from '@arena/shared';
 import { TRAIT_BY_ID, getActiveBreakpoint } from '@arena/content';
 import { MatchEngine } from '@arena/game-core';
@@ -11,6 +11,8 @@ import { soundEngine } from '../audio/soundEngine';
 import { ClientSettings, saveReplayToLibrary } from '../state/settings';
 import { AudioQuickButtons } from '../ui/AudioQuickButtons';
 import { CombatStatsDrawer } from '../ui/CombatStatsDrawer';
+import { FloatingTooltip, HoverPayload } from '../ui/FloatingTooltip';
+import { UnitInspectorCard } from '../ui/UnitInspectorCard';
 
 interface ArenaSpectatorViewProps {
   settings: ClientSettings;
@@ -67,6 +69,8 @@ export const ArenaSpectatorView: React.FC<ArenaSpectatorViewProps> = ({
   const [activeCombat, setActiveCombat] = useState<{ result: CombatResult; oppName: string; roundKey: string } | null>(null);
   const [lastAuction, setLastAuction] = useState<AuctionResult | null>(null);
   const [savedReplay, setSavedReplay] = useState<MatchReplayFile | null>(null);
+  const [hoverPayload, setHoverPayload] = useState<HoverPayload | null>(null);
+  const [inspectedUnit, setInspectedUnit] = useState<{ unit: UnitInstance; team: 0 | 1 } | null>(null);
 
   // Batch runner state
   const [batchRunning, setBatchRunning] = useState(false);
@@ -307,8 +311,35 @@ export const ArenaSpectatorView: React.FC<ArenaSpectatorViewProps> = ({
               combatPaused={!autoPlay && Boolean(activeCombat)}
               simplifiedVfx={settings.simplifiedVfx}
               allowDrag={false}
+              onHoverUnit={(info) => {
+                if (!info) {
+                  setHoverPayload(null);
+                  return;
+                }
+                setHoverPayload({
+                  kind: 'unit',
+                  unit: info.unit,
+                  team: info.team,
+                  isOwn: false,
+                  liveStats: info.liveStats,
+                  hintText: 'AI 观战 · 悬停查看装备与属性 · 右键固定详情卡片',
+                  x: info.clientX,
+                  y: info.clientY,
+                });
+              }}
+              onRightClickUnit={(u, team) => {
+                setHoverPayload(null);
+                setInspectedUnit({ unit: u, team });
+              }}
               onCombatComplete={() => setActiveCombat(null)}
             />
+            {inspectedUnit && (
+              <UnitInspectorCard
+                unit={inspectedUnit.unit}
+                team={inspectedUnit.team}
+                onClose={() => setInspectedUnit(null)}
+              />
+            )}
             <CombatStatsDrawer
               combatResult={activeCombat?.result ?? null}
               team0Label={povPlayer.name}
@@ -404,6 +435,7 @@ export const ArenaSpectatorView: React.FC<ArenaSpectatorViewProps> = ({
           )}
         </div>
       )}
+      <FloatingTooltip payload={hoverPayload} />
     </div>
   );
 };
