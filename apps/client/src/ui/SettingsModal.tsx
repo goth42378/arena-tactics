@@ -51,7 +51,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ settings, onChange
                   disabled={!settings.soundEnabled}
                   onChange={(e) => onChange({ ...settings, ambientEnabled: e.target.checked })}
                 />
-                开启遗迹暗黑氛围音
+                开启仙境暗夜氛围音
               </label>
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: '96px 1fr 42px', alignItems: 'center', gap: 8, fontSize: 12 }}>

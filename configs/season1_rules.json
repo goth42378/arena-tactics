@@ -1,8 +1,8 @@
 {
-  "gameVersion": "0.2.0",
-  "rulesVersion": "s1-v0.2.0",
-  "seasonId": "s1_kings_strife",
-  "seasonName": "第一赛季：诸王纷争",
+  "gameVersion": "0.3.0",
+  "rulesVersion": "s1-xiyou-v0.3.0",
+  "seasonId": "s1_xiyou_fengshen",
+  "seasonName": "东方神话赛季：封神西游",
   "playersCount": 8,
   "board": {
     "playerRows": 4,
@@ -118,10 +118,10 @@
   },
   "merchantRewards": [
     { "tier": 1, "costCargo": 4, "kind": "gold", "amount": 4, "label": "4 金币" },
-    { "tier": 2, "costCargo": 8, "kind": "random_component", "amount": 1, "label": "随机散件 ×1" },
-    { "tier": 3, "costCargo": 12, "kind": "choose_cost3_champ", "options": 4, "label": "三费棋子四选一" },
-    { "tier": 4, "costCargo": 18, "kind": "choose_crafted_item", "options": 3, "label": "成装三选一" },
-    { "tier": 5, "costCargo": 26, "kind": "choose_cost5_champ", "options": 3, "label": "五费棋子三选一" },
-    { "tier": 6, "costCargo": 36, "kind": "choose_high_augment", "options": 3, "label": "高级战略强化三选一" }
+    { "tier": 2, "costCargo": 8, "kind": "random_component", "amount": 1, "label": "随机灵材 ×1" },
+    { "tier": 3, "costCargo": 12, "kind": "choose_cost3_champ", "options": 4, "label": "三费仙魔四选一" },
+    { "tier": 4, "costCargo": 18, "kind": "choose_crafted_item", "options": 3, "label": "神兵法宝三选一" },
+    { "tier": 5, "costCargo": 26, "kind": "choose_cost5_champ", "options": 3, "label": "五费传说三选一" },
+    { "tier": 6, "costCargo": 36, "kind": "choose_high_augment", "options": 3, "label": "天命神通三选一" }
   ]
 }

@@ -102,17 +102,17 @@ export function executeChampionAbility(unit: CombatUnit, primaryTarget: CombatUn
   });
 
   switch (def.ability.id) {
-    // ==================== F01 赤锋帝国 ====================
+    // ==================== F01 花果齐天 ====================
     case 'tielei_bastion': {
-      host.shieldUnit(unit, unit, v1 * apMult * castBoost, def.ability.durationSec ?? 4, '坚守');
+      host.shieldUnit(unit, unit, v1 * apMult * castBoost, def.ability.durationSec ?? 4, '禅杖护体');
       unit.addTimedBuff('dr_pct', v2, def.ability.durationSec ?? 4, now);
       break;
     }
     case 'huiya_bloodbite': {
       if (target) {
-        host.dealDamage(unit, target, (v1 + ad * 0.9) * castBoost, 'physical', { isAbility: true, label: '嗜血' });
+        host.dealDamage(unit, target, (v1 + ad * 0.9) * castBoost, 'physical', { isAbility: true, label: '倒打一耙' });
       }
-      host.healUnit(unit, unit, v2 * apMult, '嗜血回血');
+      host.healUnit(unit, unit, v2 * apMult, '化斋回血');
       break;
     }
     case 'chiyu_cleave': {
@@ -120,17 +120,17 @@ export function executeChampionAbility(unit: CombatUnit, primaryTarget: CombatUn
       const hitList = enemies.filter((e) => hexDistance(unit.pos, e.pos) <= 1 || (target && hexDistance(center.pos, e.pos) <= 1));
       const targets = hitList.length > 0 ? hitList : target ? [target] : [];
       for (const e of targets) {
-        host.dealDamage(unit, e, (v1 + ad * v2) * castBoost, 'physical', { isAbility: true, label: '连斩' });
+        host.dealDamage(unit, e, (v1 + ad * v2) * castBoost, 'physical', { isAbility: true, label: '随心横扫' });
       }
       break;
     }
     case 'huochong_blast': {
       if (!target) break;
       const dmg = (v1 + ad * 1.1) * castBoost;
-      host.dealDamage(unit, target, dmg, 'physical', { isAbility: true, label: '爆裂弹' });
+      host.dealDamage(unit, target, dmg, 'physical', { isAbility: true, label: '三昧真火' });
       for (const e of enemies) {
         if (e.uid !== target.uid && hexDistance(target.pos, e.pos) <= 1) {
-          host.dealDamage(unit, e, dmg * v2, 'physical', { isAbility: true, label: '爆裂溅射' });
+          host.dealDamage(unit, e, dmg * v2, 'physical', { isAbility: true, label: '真火溅射' });
         }
       }
       break;
@@ -138,11 +138,11 @@ export function executeChampionAbility(unit: CombatUnit, primaryTarget: CombatUn
     case 'fenfeng_whirl': {
       if (target) {
         const dashCell = host.grid.findNearestFreeHex(target.pos, 1, unit.uid);
-        if (dashCell) host.repositionUnit(unit, dashCell, '破阵冲锋');
+        if (dashCell) host.repositionUnit(unit, dashCell, '风火冲阵');
       }
       const hits = enemies.filter((e) => hexDistance(unit.pos, e.pos) <= 1);
       for (const e of hits) {
-        host.dealDamage(unit, e, (v1 + ad * 1.0) * castBoost, 'physical', { isAbility: true, label: '旋风斩' });
+        host.dealDamage(unit, e, (v1 + ad * 1.0) * castBoost, 'physical', { isAbility: true, label: '火尖旋枪' });
         host.addDot(unit, e, 'burn', e.maxHp * 0.06, 3, true);
       }
       break;
@@ -150,14 +150,14 @@ export function executeChampionAbility(unit: CombatUnit, primaryTarget: CombatUn
     case 'tiexue_bulwark': {
       for (const a of allies) {
         if (hexDistance(unit.pos, a.pos) <= 2) {
-          host.shieldUnit(unit, a, v1 * apMult * castBoost, 4, '军团壁垒');
+          host.shieldUnit(unit, a, v1 * apMult * castBoost, 4, '平天庇护');
         }
       }
       for (const e of enemies) {
         if (hexDistance(unit.pos, e.pos) <= 2) {
           e.tauntTargetUid = unit.uid;
           e.tauntUntil = now + 2.0;
-          host.dealDamage(unit, e, v2 * apMult * castBoost, 'physical', { isAbility: true, label: '壁垒震击' });
+          host.dealDamage(unit, e, v2 * apMult * castBoost, 'physical', { isAbility: true, label: '平天怒吼' });
         }
       }
       break;
@@ -172,28 +172,28 @@ export function executeChampionAbility(unit: CombatUnit, primaryTarget: CombatUn
       const missingBonus = 1 + (1 - unit.hp / Math.max(1, unit.maxHp)) * 0.5;
       const hits = enemies.filter((e) => hexDistance(unit.pos, e.pos) <= 2);
       for (const e of hits) {
-        host.dealDamage(unit, e, (v1 + ad * 1.2) * missingBonus * castBoost, 'physical', { isAbility: true, label: '不屈战旗' });
+        host.dealDamage(unit, e, (v1 + ad * 1.2) * missingBonus * castBoost, 'physical', { isAbility: true, label: '大闹天宫' });
       }
       break;
     }
 
-    // ==================== F02 星环议会 ====================
+    // ==================== F02 昆仑仙庭 ====================
     case 'xinghuo_bolts': {
       if (!target) break;
       const each = (v1 * apMult * castBoost) / 2;
-      host.dealDamage(unit, target, each, 'magic', { isAbility: true, label: '奥术飞弹' });
-      if (target.alive) host.dealDamage(unit, target, each, 'magic', { isAbility: true, label: '奥术飞弹' });
+      host.dealDamage(unit, target, each, 'magic', { isAbility: true, label: '雷公珠' });
+      if (target.alive) host.dealDamage(unit, target, each, 'magic', { isAbility: true, label: '雷公珠' });
       break;
     }
     case 'yinling_ward': {
       const lowest = [...allies].sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0] ?? unit;
-      host.shieldUnit(unit, lowest, v1 * apMult * castBoost, 4, '星光守护');
-      host.healUnit(unit, lowest, v2 * apMult * castBoost, '星光回复');
+      host.shieldUnit(unit, lowest, v1 * apMult * castBoost, 4, '慈悲佛光');
+      host.healUnit(unit, lowest, v2 * apMult * castBoost, '佛光普照');
       break;
     }
     case 'xingfu_bind': {
       if (!target) break;
-      host.dealDamage(unit, target, v1 * apMult * castBoost, 'magic', { isAbility: true, label: '引力束缚' });
+      host.dealDamage(unit, target, v1 * apMult * castBoost, 'magic', { isAbility: true, label: '玲珑镇压' });
       host.applyStun(unit, target, v2);
       target.addTimedBuff('as_slow', 0.35, 4, now);
       break;
@@ -204,7 +204,7 @@ export function executeChampionAbility(unit: CombatUnit, primaryTarget: CombatUn
       const hitSet = new Set<string>([target.uid]);
       let cur: CombatUnit = target;
       for (let i = 0; i < maxBounces; i++) {
-        host.dealDamage(unit, cur, v1 * apMult * castBoost * Math.pow(0.88, i), 'magic', { isAbility: true, label: '折射光束' });
+        host.dealDamage(unit, cur, v1 * apMult * castBoost * Math.pow(0.88, i), 'magic', { isAbility: true, label: '仙光折射' });
         const next = enemies
           .filter((e) => !hitSet.has(e.uid) && e.alive)
           .sort((a, b) => hexDistance(cur.pos, a.pos) - hexDistance(cur.pos, b.pos))[0];
@@ -219,7 +219,7 @@ export function executeChampionAbility(unit: CombatUnit, primaryTarget: CombatUn
       if (!center) break;
       for (const e of enemies) {
         if (hexDistance(center.pos, e.pos) <= 2) {
-          host.dealDamage(unit, e, v1 * apMult * castBoost, 'magic', { isAbility: true, label: '月落' });
+          host.dealDamage(unit, e, v1 * apMult * castBoost, 'magic', { isAbility: true, label: '广寒月落' });
           host.applySilence(unit, e, 1.25);
         }
       }
@@ -230,7 +230,7 @@ export function executeChampionAbility(unit: CombatUnit, primaryTarget: CombatUn
       if (center) {
         for (const e of enemies) {
           if (hexDistance(center.pos, e.pos) <= 2) {
-            host.dealDamage(unit, e, v1 * apMult * castBoost, 'magic', { isAbility: true, label: '星界重构' });
+            host.dealDamage(unit, e, v1 * apMult * castBoost, 'magic', { isAbility: true, label: '封神敕令' });
           }
         }
       }
@@ -242,21 +242,21 @@ export function executeChampionAbility(unit: CombatUnit, primaryTarget: CombatUn
       break;
     }
 
-    // ==================== F03 翡翠森域 ====================
+    // ==================== F03 四海灵林 ====================
     case 'taiwei_grow': {
       const bonusMax = Math.round(v2 * apMult);
       unit.maxHp += bonusMax;
-      host.healUnit(unit, unit, (v1 + bonusMax * 0.5) * apMult * castBoost, '生长');
+      host.healUnit(unit, unit, (v1 + bonusMax * 0.5) * apMult * castBoost, '玄龟延寿');
       break;
     }
     case 'qingzhi_vinearrow': {
       if (!target) break;
-      host.dealDamage(unit, target, (v1 + ad * 0.8) * castBoost, 'physical', { isAbility: true, label: '藤蔓箭' });
+      host.dealDamage(unit, target, (v1 + ad * 0.8) * castBoost, 'physical', { isAbility: true, label: '碧波灵箭' });
       host.addDot(unit, target, 'poison', v2 * apMult * castBoost, 4, false);
       break;
     }
     case 'yanmu_bark': {
-      host.shieldUnit(unit, unit, v1 * apMult * castBoost, 5, '树皮硬化');
+      host.shieldUnit(unit, unit, v1 * apMult * castBoost, 5, '黑风铁甲');
       unit.addTimedBuff('armor_flat', v2, 5, now);
       unit.addTimedBuff('mr_flat', v2, 5, now);
       break;
@@ -265,9 +265,9 @@ export function executeChampionAbility(unit: CombatUnit, primaryTarget: CombatUn
       const sorted = [...allies].sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp);
       const a1 = sorted[0] ?? unit;
       const a2 = sorted[1] ?? unit;
-      host.healUnit(unit, a1, v1 * apMult * castBoost, '生命链接');
+      host.healUnit(unit, a1, v1 * apMult * castBoost, '九色灵犀');
       if (a2.uid !== a1.uid) {
-        host.healUnit(unit, a2, v1 * apMult * castBoost, '生命链接');
+        host.healUnit(unit, a2, v1 * apMult * castBoost, '九色灵犀');
         a1.linkedAllyUid = a2.uid;
         a2.linkedAllyUid = a1.uid;
         a1.linkedUntil = now + 5;
@@ -285,33 +285,33 @@ export function executeChampionAbility(unit: CombatUnit, primaryTarget: CombatUn
       const list = reachable.length > 0 ? reachable : target ? [target] : [];
       for (const e of list) {
         const slot = host.grid.findNearestFreeHex(e.pos, 1, unit.uid);
-        if (slot) host.repositionUnit(unit, slot, '荆棘突进');
-        host.dealDamage(unit, e, (v1 + ad * 0.85) * castBoost, 'physical', { isAbility: true, label: '荆棘之舞' });
-        host.healUnit(unit, unit, v2 * apMult, '荆棘回复');
+        if (slot) host.repositionUnit(unit, slot, '冰戟突进');
+        host.dealDamage(unit, e, (v1 + ad * 0.85) * castBoost, 'physical', { isAbility: true, label: '冰戟破浪' });
+        host.healUnit(unit, unit, v2 * apMult, '龙元回春');
       }
       break;
     }
     case 'gushu_root': {
       for (const e of enemies) {
         if (hexDistance(unit.pos, e.pos) <= 2) {
-          host.dealDamage(unit, e, v1 * apMult * castBoost, 'magic', { isAbility: true, label: '扎根缠绕' });
+          host.dealDamage(unit, e, v1 * apMult * castBoost, 'magic', { isAbility: true, label: '呼风唤雨' });
           host.applyStun(unit, e, 1.75);
         }
       }
       for (const a of allies) {
         if (hexDistance(unit.pos, a.pos) <= 2) {
-          host.healUnit(unit, a, v2 * apMult * castBoost, '扎根治疗');
+          host.healUnit(unit, a, v2 * apMult * castBoost, '甘霖普降');
         }
       }
       break;
     }
 
-    // ==================== F04 夜幕契约 ====================
+    // ==================== F04 狮驼魔域 ====================
     case 'heiyu_backstab': {
       if (!target) break;
       const isBackstab = target.targetUid !== unit.uid;
       const mult = isBackstab ? 1.5 : 1.0;
-      host.dealDamage(unit, target, (v1 + ad * 1.1) * mult * castBoost, 'physical', { isAbility: true, label: isBackstab ? '背刺!' : '暗刺' });
+      host.dealDamage(unit, target, (v1 + ad * 1.1) * mult * castBoost, 'physical', { isAbility: true, label: isBackstab ? '画皮背刺!' : '白骨利爪' });
       break;
     }
     case 'duya_mist': {
@@ -327,15 +327,15 @@ export function executeChampionAbility(unit: CombatUnit, primaryTarget: CombatUn
     }
     case 'shuangya_twin': {
       if (target) {
-        host.dealDamage(unit, target, (v1 + ad * 0.95) * castBoost, 'physical', { isAbility: true, label: '双重突袭' });
+        host.dealDamage(unit, target, (v1 + ad * 0.95) * castBoost, 'physical', { isAbility: true, label: '狐火袭魂' });
       }
       const low = enemies
         .filter((e) => e.alive && hexDistance(unit.pos, e.pos) <= 3)
         .sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
       if (low) {
         const slot = host.grid.findNearestFreeHex(low.pos, 1, unit.uid);
-        if (slot) host.repositionUnit(unit, slot, '突袭低血');
-        host.dealDamage(unit, low, (v1 + ad * 0.95) * castBoost, 'physical', { isAbility: true, label: '二次斩击' });
+        if (slot) host.repositionUnit(unit, slot, '魅影闪袭');
+        host.dealDamage(unit, low, (v1 + ad * 0.95) * castBoost, 'physical', { isAbility: true, label: '狐火双袭' });
       }
       break;
     }
@@ -345,7 +345,7 @@ export function executeChampionAbility(unit: CombatUnit, primaryTarget: CombatUn
       for (let i = 0; i < 3; i++) {
         if (!prey.alive) break;
         const lowBonus = prey.hp / prey.maxHp < 0.45 ? 1.35 : 1.0;
-        host.dealDamage(unit, prey, (v1 + ad * 0.55) * lowBonus * castBoost, 'physical', { isAbility: true, label: '追猎箭' });
+        host.dealDamage(unit, prey, (v1 + ad * 0.55) * lowBonus * castBoost, 'physical', { isAbility: true, label: '盘丝三箭' });
       }
       break;
     }
@@ -354,23 +354,23 @@ export function executeChampionAbility(unit: CombatUnit, primaryTarget: CombatUn
       const prey = [...enemies].sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
       if (!prey) break;
       const slot = host.grid.findNearestFreeHex(prey.pos, 1, unit.uid);
-      if (slot) host.repositionUnit(unit, slot, '猎杀突进');
-      host.dealDamage(unit, prey, (v1 + ad * 1.45) * castBoost, 'physical', { isAbility: true, label: '猎杀时刻' });
+      if (slot) host.repositionUnit(unit, slot, '抟风俯冲');
+      host.dealDamage(unit, prey, (v1 + ad * 1.45) * castBoost, 'physical', { isAbility: true, label: '抟风斩杀' });
       let executed = !prey.alive;
       if (prey.alive && prey.hp / prey.maxHp <= v2) {
-        host.dealDamage(unit, prey, prey.hp + prey.getTotalShield(now) + 100, 'true', { isAbility: true, canCrit: false, label: '暗影斩杀!' });
+        host.dealDamage(unit, prey, prey.hp + prey.getTotalShield(now) + 100, 'true', { isAbility: true, canCrit: false, label: '大鹏处决!' });
         executed = !prey.alive;
       }
       if (executed && unit.alive) {
-        host.healUnit(unit, unit, unit.maxHp * 0.20, '猎杀回血');
+        host.healUnit(unit, unit, unit.maxHp * 0.20, '大鹏嗜血');
         if (unit.maxMana < 900) unit.mana = Math.min(unit.maxMana, unit.mana + 15);
       }
       break;
     }
 
-    // ==================== F05 铸械工坊 ====================
+    // ==================== F05 墨家天工 ====================
     case 'maoding_armor': {
-      host.shieldUnit(unit, unit, v1 * apMult * castBoost, 4, '应急装甲');
+      host.shieldUnit(unit, unit, v1 * apMult * castBoost, 4, '遁地玄甲');
       unit.addTimedBuff('armor_flat', v2, 4, now);
       unit.addTimedBuff('mr_flat', v2, 4, now);
       break;
@@ -380,14 +380,14 @@ export function executeChampionAbility(unit: CombatUnit, primaryTarget: CombatUn
       if (!farthest) break;
       for (const e of enemies) {
         if (hexDistance(farthest.pos, e.pos) <= 1) {
-          host.dealDamage(unit, e, v1 * apMult * castBoost, 'magic', { isAbility: true, label: '榴弹爆炸' });
+          host.dealDamage(unit, e, v1 * apMult * castBoost, 'magic', { isAbility: true, label: '幌金爆裂' });
         }
       }
       break;
     }
     case 'tongquan_punch': {
       if (!target) break;
-      host.dealDamage(unit, target, (v1 + ad * 1.0) * castBoost, 'physical', { isAbility: true, label: '液压冲击' });
+      host.dealDamage(unit, target, (v1 + ad * 1.0) * castBoost, 'physical', { isAbility: true, label: '宣花重锤' });
       host.applyStun(unit, target, v2);
       const kb = host.grid.findKnockbackHex(unit.pos, target.pos);
       if (kb && target.alive) host.repositionUnit(target, kb, '击退');
@@ -398,14 +398,14 @@ export function executeChampionAbility(unit: CombatUnit, primaryTarget: CombatUn
       if (!center) break;
       for (const e of enemies) {
         if (hexDistance(center.pos, e.pos) <= 2) {
-          host.dealDamage(unit, e, v1 * apMult * castBoost, 'magic', { isAbility: true, label: '磁力牵引' });
+          host.dealDamage(unit, e, v1 * apMult * castBoost, 'magic', { isAbility: true, label: '紫金吸纳' });
           host.applyResistShred(unit, e, 0.22, 0.22, 4);
           if (e.uid !== center.uid) {
             const closer = hexNeighbors(e.pos)
               .filter((c) => host.grid.isFree(c))
               .sort((a, b) => hexDistance(a, center.pos) - hexDistance(b, center.pos))[0];
             if (closer && hexDistance(closer, center.pos) < hexDistance(e.pos, center.pos)) {
-              host.repositionUnit(e, closer, '磁力拉扯');
+              host.repositionUnit(e, closer, '葫芦牵引');
             }
           }
         }
@@ -415,22 +415,22 @@ export function executeChampionAbility(unit: CombatUnit, primaryTarget: CombatUn
     case 'tiangong_overclock': {
       const construct = allies.find((a) => Boolean(a.constructType));
       const buffTarget = construct ?? [...allies].sort((a, b) => b.getEffectiveAd(now) - a.getEffectiveAd(now))[0] ?? unit;
-      host.shieldUnit(unit, buffTarget, v2 * apMult * castBoost, 4, '机械超载');
+      host.shieldUnit(unit, buffTarget, v2 * apMult * castBoost, 4, '鬼斧超载');
       buffTarget.addTimedBuff('as_pct', 0.40, 4, now);
       for (const e of enemies) {
         if (hexDistance(buffTarget.pos, e.pos) <= 2) {
-          host.dealDamage(unit, e, v1 * apMult * castBoost, 'magic', { isAbility: true, label: '电磁脉冲' });
+          host.dealDamage(unit, e, v1 * apMult * castBoost, 'magic', { isAbility: true, label: '机关雷震' });
           host.applyStun(unit, e, 1.0);
         }
       }
       break;
     }
 
-    // ==================== F06 苍穹猎团 ====================
+    // ==================== F06 天庭神将 ====================
     case 'bailing_focus': {
       if (!target) break;
       const focusMult = 1 + Math.min(6, unit.focusHitStacks) * 0.06;
-      host.dealDamage(unit, target, (v1 + ad * 1.0) * focusMult * castBoost, 'physical', { isAbility: true, label: '精准射击' });
+      host.dealDamage(unit, target, (v1 + ad * 1.0) * focusMult * castBoost, 'physical', { isAbility: true, label: '捣药飞杵' });
       unit.addTimedBuff('as_pct', 0.15, 3, now);
       break;
     }
@@ -439,19 +439,19 @@ export function executeChampionAbility(unit: CombatUnit, primaryTarget: CombatUn
       const threat = enemies.find((e) => backlineAllies.some((b) => hexDistance(e.pos, b.pos) <= 2)) ?? target;
       if (threat) {
         const slot = host.grid.findNearestFreeHex(threat.pos, 1, unit.uid);
-        if (slot) host.repositionUnit(unit, slot, '逆风拦截');
-        host.dealDamage(unit, threat, (v1 + ad * 0.9) * castBoost, 'physical', { isAbility: true, label: '逆风突击' });
+        if (slot) host.repositionUnit(unit, slot, '神犬护主');
+        host.dealDamage(unit, threat, (v1 + ad * 0.9) * castBoost, 'physical', { isAbility: true, label: '哮天扑咬' });
         host.applyStun(unit, threat, 1.0);
       }
-      host.shieldUnit(unit, unit, v2 * apMult, 4, '风盾');
+      host.shieldUnit(unit, unit, v2 * apMult, 4, '哮天护盾');
       break;
     }
     case 'feisun_swoop': {
       const far = [...enemies].sort((a, b) => hexDistance(unit.pos, b.pos) - hexDistance(unit.pos, a.pos))[0];
       if (far) {
         const slot = host.grid.findNearestFreeHex(far.pos, 1, unit.uid);
-        if (slot) host.repositionUnit(unit, slot, '掠空跃击');
-        host.dealDamage(unit, far, (v1 + ad * 1.15) * castBoost, 'physical', { isAbility: true, canCrit: true, label: '掠空' });
+        if (slot) host.repositionUnit(unit, slot, '风雷掠空');
+        host.dealDamage(unit, far, (v1 + ad * 1.15) * castBoost, 'physical', { isAbility: true, canCrit: true, label: '风雷双翅' });
       }
       unit.dodgePct = Math.max(unit.dodgePct, 0.35);
       unit.dodgeUntil = Math.max(unit.dodgeUntil, now + 3.0);
@@ -476,14 +476,14 @@ export function executeChampionAbility(unit: CombatUnit, primaryTarget: CombatUn
       const list = pierced.length > 0 ? pierced : [target];
       for (const e of list) {
         host.applyResistShred(unit, e, 0.25, 0, 4);
-        host.dealDamage(unit, e, (v1 + ad * 1.45) * castBoost, 'physical', { isAbility: true, label: '贯穿箭' });
+        host.dealDamage(unit, e, (v1 + ad * 1.45) * castBoost, 'physical', { isAbility: true, label: '天眼贯云' });
       }
       break;
     }
 
-    // ==================== F07 幽冥王庭 ====================
+    // ==================== F07 幽冥地府 ====================
     case 'guzu_remains': {
-      host.shieldUnit(unit, unit, v1 * apMult * castBoost, 4, '骸骨护甲');
+      host.shieldUnit(unit, unit, v1 * apMult * castBoost, 4, '冥骨壁垒');
       break;
     }
     case 'hundeng_soulshield': {
@@ -491,7 +491,7 @@ export function executeChampionAbility(unit: CombatUnit, primaryTarget: CombatUn
       const shieldVal = (v1 + deadAllies * v2) * apMult * castBoost;
       const sorted = [...allies].sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp).slice(0, 2);
       for (const a of sorted) {
-        host.shieldUnit(unit, a, shieldVal, 4, '招魂护盾');
+        host.shieldUnit(unit, a, shieldVal, 4, '招魂引灯');
       }
       break;
     }
@@ -500,7 +500,7 @@ export function executeChampionAbility(unit: CombatUnit, primaryTarget: CombatUn
       if (!center) break;
       for (const e of enemies) {
         if (hexDistance(center.pos, e.pos) <= 1) {
-          host.dealDamage(unit, e, v1 * apMult * castBoost, 'magic', { isAbility: true, label: '虚弱诅咒' });
+          host.dealDamage(unit, e, v1 * apMult * castBoost, 'magic', { isAbility: true, label: '忘川迷汤' });
           host.applyWeaken(unit, e, v2, 5);
         }
       }
@@ -513,19 +513,19 @@ export function executeChampionAbility(unit: CombatUnit, primaryTarget: CombatUn
       const mult = 1 + totalDead * v2;
       for (const e of enemies) {
         if (hexDistance(center.pos, e.pos) <= 2) {
-          host.dealDamage(unit, e, v1 * apMult * mult * castBoost, 'magic', { isAbility: true, label: '亡魂降临' });
+          host.dealDamage(unit, e, v1 * apMult * mult * castBoost, 'magic', { isAbility: true, label: '生死簿' });
         }
       }
       break;
     }
 
-    // ==================== F08 金帆商会 ====================
+    // ==================== F08 财神宝阁 ====================
     case 'shuishou_barrel': {
-      host.healUnit(unit, unit, v1 * apMult * castBoost, '朗姆酒桶');
+      host.healUnit(unit, unit, v1 * apMult * castBoost, '聚宝金钵');
       unit.addTimedBuff('dr_pct', 0.25, 3.5, now);
       for (const e of enemies) {
         if (hexDistance(unit.pos, e.pos) <= 1) {
-          host.dealDamage(unit, e, v2 * apMult * castBoost, 'magic', { isAbility: true, label: '酒桶震击' });
+          host.dealDamage(unit, e, v2 * apMult * castBoost, 'magic', { isAbility: true, label: '金钵震击' });
         }
       }
       break;
@@ -534,16 +534,16 @@ export function executeChampionAbility(unit: CombatUnit, primaryTarget: CombatUn
       if (!target) break;
       const cardType = host.rng.nextInt(0, 2); // 0=Gold, 1=Red, 2=Blue (deterministic stream!)
       if (cardType === 0) {
-        host.dealDamage(unit, target, v1 * 1.15 * apMult * castBoost, 'magic', { isAbility: true, canCrit: true, label: '黄金飞牌' });
+        host.dealDamage(unit, target, v1 * 1.15 * apMult * castBoost, 'magic', { isAbility: true, canCrit: true, label: '落宝金钱' });
         host.applyStun(unit, target, 1.4);
       } else if (cardType === 1) {
         for (const e of enemies) {
           if (hexDistance(target.pos, e.pos) <= 1) {
-            host.dealDamage(unit, e, v1 * 0.95 * apMult * castBoost, 'magic', { isAbility: true, label: '绯红爆牌' });
+            host.dealDamage(unit, e, v1 * 0.95 * apMult * castBoost, 'magic', { isAbility: true, label: '赤焰定海珠' });
           }
         }
       } else {
-        host.dealDamage(unit, target, v1 * 1.35 * apMult * castBoost, 'magic', { isAbility: true, label: '蔚蓝秘牌' });
+        host.dealDamage(unit, target, v1 * 1.35 * apMult * castBoost, 'magic', { isAbility: true, label: '碧水定海珠' });
         unit.mana = Math.min(unit.maxMana, unit.mana + 20);
       }
       break;
@@ -552,14 +552,14 @@ export function executeChampionAbility(unit: CombatUnit, primaryTarget: CombatUn
       const center = target ?? enemies[0] ?? unit;
       for (const a of allies) {
         if (hexDistance(unit.pos, a.pos) <= 2 || hexDistance(center.pos, a.pos) <= 2) {
-          host.healUnit(unit, a, v2 * apMult * castBoost, '黄金药剂');
+          host.healUnit(unit, a, v2 * apMult * castBoost, '九转金丹');
           a.addTimedBuff('as_pct', 0.25, 4, now);
           a.addTimedBuff('ad_pct', 0.20, 4, now);
         }
       }
       for (const e of enemies) {
         if (hexDistance(center.pos, e.pos) <= 2) {
-          host.dealDamage(unit, e, v1 * apMult * castBoost, 'magic', { isAbility: true, label: '黄金腐蚀' });
+          host.dealDamage(unit, e, v1 * apMult * castBoost, 'magic', { isAbility: true, label: '八卦丹火' });
         }
       }
       break;

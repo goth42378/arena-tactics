@@ -1,5 +1,20 @@
 # CHANGELOG.md
 
+## [0.3.0] - 2026-12-26 (`theme/xiyou-fengshen`, rules `s1-xiyou-v0.3.0`)
+### Theme & Roster Overhaul — 《弈境：封神西游》东方神话赛季
+- **100% Public-Domain Chinese Mythology Roster (40 Heroes + 3 Mohist Constructs + PvE Waves)**:
+  - Completely redesigned all 8 factions (`花果齐天`, `昆仑仙庭`, `四海灵林`, `狮驼魔域`, `墨家天工`, `天庭神将`, `幽冥地府`, `财神宝阁`), 8 classes (`金刚`, `力士`, `武圣`, `神射`, `仙法`, `咒师`, `魅影`, `济世`), and 40 heroes around iconic *Journey to the West* (`西游记`) and *Investiture of the Gods* (`封神演义`) legends — including 5-costs **孙悟空** (`大闹天宫`), **姜子牙** (`封神敕令`), and **阎罗王** (`生死簿`), plus **哪吒**, **二郎神**, **嫦娥**, **牛魔王**, **唐僧**, **猪八戒**, **沙僧**, **托塔李靖**, **太乙真人**, **东海龙王**, **九尾妲己**, **金翅大鹏**, **鲁班**, **雷震子**, **黑白无常**, **孟婆**, **赵公明**, **太上老君**, and more.
+  - Renamed all 3 selectable constructs (`机关玄武`, `连弩朱雀`, `八卦灵枢`), summon (`幽冥骨墙`), and PvE encounters (`巡山小妖`, `南天门天兵`, `石矶石像`, `混世魔王`).
+- **56 Mythological Treasures & 36 Heavenly Talents**:
+  - Replaced all 8 base components (`玄铁`, `仙羽`, `灵珠`, `玉露`, `金甲`, `仙绫`, `蟠桃`, `妖爪`), 36 crafted artifacts (`定海神针`, `风火轮`, `打神鞭`, `三尖两刃刀`, `混天绫`, `九齿钉耙`, `诛仙剑`, `穿云弓`, `太极图`, `封神残卷`, `玲珑宝塔`, `番天印`, `玉净瓶`, `东皇混沌钟`, `乾坤圈`, `九千年蟠桃`, `七十二变宝匣`, etc.), 10 faction emblems, 2 consumables (`解宝符`, `炼宝炉`), all 56 human role-recommendation guides (`apps/client/src/ui/itemTags.ts`), and all 36 augments (`天命神通`).
+- **45 Brand-New Hand-Crafted 16×16 Pixel-Art Sprites (`apps/client/src/art/`)**:
+  - Re-authored all 40 hero sprites + 5 construct/summon/PvE sprites with instantly recognizable mythological silhouettes (孙悟空 凤翅紫金冠+金箍棒, 哪吒 双丸子头+混天绫+风火轮, 猪八戒 猪鼻+九齿钉耙, 唐僧 毗卢帽+锦襕袈裟+九环锡杖, 托塔李靖 黄金玲珑宝塔, 姜子牙 封神榜+打神鞭, 二郎神 额间发光天眼+三尖两刃刀, 东海龙王 金龙角+定海龙珠, 九尾妲己 飘逸狐尾, 黑白无常 高耸尖帽+招魂灯, 阎罗王 判官帽+生死簿, etc.).
+  - Updated all floating combat ability/trait labels (`packages/combat-engine`) and semantic VFX matchers (`ArenaCanvas.tsx`), client UI copy, bot personalities, and 5v5 mythological sandbox showcase preset (`神话巅峰：悟空·姜子牙·二郎神 vs 阎罗王·嫦娥·大鹏`).
+- **100% Protocol & Balance Compatibility Preserved**:
+  - Kept all internal IDs (`zhanwang`, `xingzhu`, `minghuang`, `crimson_empire`, etc.) and V0.2 tuned combat/economy balance intact so all 7 built-in AI opponents, external ArenaBot v1 competitors, and all 23 automated tests remain 100% compatible without breaking any contract.
+- **Verification**:
+  - Automated 45-sprite 16×16 uniqueness/palette validator + 56-item-guide check passed 100%; `typecheck` clean; `vitest` **23/23 tests passing**; `vite build` clean; live built-in browser verification at `1440×900` across Main Menu, Codex 40-hero gallery, 8×8 Artifact Matrix, and Sandbox 5v5 live combat with hover inspection passed with **0 console/page errors**.
+
 ## [0.2.0] - 2026-12-22 (`balance/s1-v0.2`, rules `s1-v0.2.0`)
 ### Balance & Pacing (2-Iteration Data-Driven Tuning)
 - **5-Cost & 4-Mage Soup Rebalance**:

@@ -29,10 +29,10 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   return (
     <div className="menu-shell">
       <div className="menu-hero">
-        <div className="menu-badge">PROJECT ARENA · 第一赛季 V{SEASON1_RULES.gameVersion}</div>
-        <h1 className="menu-title">弈境：诸王纷争</h1>
+        <div className="menu-badge">PROJECT ARENA · 东方神话赛季 V{SEASON1_RULES.gameVersion}</div>
+        <h1 className="menu-title">弈境：封神西游</h1>
         <p className="menu-sub">
-          八大势力争夺古代能源遗迹 · 40 原创英雄 · 36 合成装备 · 暗标次价公共拍卖 · 7 大独立不作弊 AI 对手
+          西游封神八大仙魔势力逐鹿三界 · 40 位神话名将 · 36 件神兵法宝 · 暗标次价仙宝拍卖 · 7 大独立不作弊 AI 对手
         </p>
       </div>
 
@@ -43,7 +43,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
             <span className="mode-tag">1 人 vs 7 AI</span>
           </h3>
           <p>
-            与 7 名风格鲜明的独立 AI 从 1-1 激战至终局：构筑八大势力羁绊、暗标竞拍遗迹珍宝、运营利息与人口节奏。
+            与 7 名风格鲜明的独立 AI 从 1-1 激战至终局：集结西游封神八大势力、暗标竞拍神兵法宝、运筹利息与人口节奏。
           </p>
         </button>
 
@@ -80,7 +80,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
 
       <div className="menu-footer">
         <button className="btn btn-gold" onClick={() => { soundEngine.play('ui_click'); onOpenCodex(); }}>
-          第一赛季全图鉴（英雄 / 装备矩阵 / 羁绊 / 符文）
+          封神西游全图鉴（仙魔名将 / 神兵矩阵 / 羁绊 / 天命神通）
         </button>
         <button className="btn" onClick={() => { soundEngine.play('ui_click'); onOpenSettings(); }}>
           游戏设置与快捷键

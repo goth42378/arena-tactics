@@ -57,9 +57,9 @@ export const CodexModal: React.FC<CodexModalProps> = ({ onClose }) => {
       <div className="modal-card" style={{ maxWidth: 1120 }} onClick={(e) => e.stopPropagation()}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
           <div>
-            <h2 style={{ margin: 0, color: 'var(--gold-bright)' }}>《弈境：诸王纷争》第一赛季图鉴</h2>
+            <h2 style={{ margin: 0, color: 'var(--gold-bright)' }}>《弈境：封神西游》东方神话全图鉴</h2>
             <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>
-              40 原创英雄 · 8 散件 / 36 成装 / 10 纹章 · 16 羁绊 · 36 强化符文（装备职业推荐仅供人类参考）
+              40 位神话英雄 · 8 灵材 / 36 神兵法宝 / 10 阵营法印 · 16 羁绊 · 36 天命神通（装备职业推荐仅供人类参考）
             </div>
           </div>
           <button className="btn" onClick={onClose}>

@@ -493,10 +493,10 @@ export function simulateCombat(
     if (unit.triggeredFlags.has('first_contact')) return;
     unit.triggeredFlags.add('first_contact');
     const ts = teamStates[unit.team];
-    // F01 Crimson Empire first-contact shield
+    // F01 花果齐天 first-contact shield
     const crimBp = unit.hasTrait('crimson_empire') ? getActiveBreakpoint('crimson_empire', ts.traits.crimson_empire ?? 0) : null;
     if (crimBp && crimBp.params.contactShieldPct > 0) {
-      host.shieldUnit(unit, unit, unit.maxHp * crimBp.params.contactShieldPct, 5, '赤锋接敌盾');
+      host.shieldUnit(unit, unit, unit.maxHp * crimBp.params.contactShieldPct, 5, '齐天护盾');
     }
     // Dedicated melee item: vanguard_buckler_blade
     if (unit.hasItem('vanguard_buckler_blade')) {
@@ -556,7 +556,7 @@ export function simulateCombat(
       for (const u of getAliveAllies(killerTeam)) {
         if (u.hasTrait('night_pact') && (u.uid === killer?.uid || u.damagedEnemies.has(victim.uid))) {
           if (nightBp.params.killHealPct > 0) {
-            host.healUnit(u, u, u.maxHp * nightBp.params.killHealPct, '夜幕收割');
+            host.healUnit(u, u, u.maxHp * nightBp.params.killHealPct, '妖域噬魂');
           }
           if (nightBp.params.killAsBonus > 0) {
             u.addTimedBuff('as_pct', nightBp.params.killAsBonus, 4, nowSec);
@@ -570,13 +570,13 @@ export function simulateCombat(
       }
     }
 
-    // 34 骨卒 first death spawns destroyable bone wall blocker (5s, summon, no traits)
+    // 34 牛头 (guzu) first death spawns destroyable bone wall blocker (5s, summon, no traits)
     if (victim.championId === 'guzu' && !victim.triggeredFlags.has('guzu_wall')) {
       victim.triggeredFlags.add('guzu_wall');
       const def = CHAMPION_BY_ID.guzu;
       const wallHp = def.ability.secondaryValues?.[victim.star - 1] ?? 320;
       host.spawnSummon(victim, {
-        name: '骨墙残骸',
+        name: '幽冥骨墙',
         pos: victim.pos,
         hp: wallHp,
         ad: 10,
@@ -816,13 +816,13 @@ export function simulateCombat(
             }
           }
         }
-        // F01 Crimson Empire 8-piece cheat death invuln
+        // F01 花果齐天 8-piece cheat death invuln
         const crim8 = target.hasTrait('crimson_empire') ? getActiveBreakpoint('crimson_empire', teamStates[target.team].traits.crimson_empire ?? 0) : null;
         if (crim8 && crim8.params.cheatDeath && hpRatio <= 0.30 && !target.triggeredFlags.has('crimson_8_invuln')) {
           target.triggeredFlags.add('crimson_8_invuln');
           target.invulnUntil = nowSec + (crim8.params.invulnSec ?? 1.5);
-          host.healUnit(target, target, target.maxHp * (crim8.params.healPct ?? 0.20), '赤锋不屈');
-          pushEvent({ kind: 'trait_proc', actorUid: target.uid, label: '赤锋无敌!' });
+          host.healUnit(target, target, target.maxHp * (crim8.params.healPct ?? 0.20), '金刚不坏');
+          pushEvent({ kind: 'trait_proc', actorUid: target.uid, label: '齐天不屈!' });
         }
       }
 
@@ -1135,10 +1135,10 @@ export function simulateCombat(
                 bestCenter = e;
               }
             }
-            pushEvent({ kind: 'trait_proc', actorUid: caster.uid, toRow: bestCenter.pos.row, toCol: bestCenter.pos.col, label: '星环星落!' });
+            pushEvent({ kind: 'trait_proc', actorUid: caster.uid, toRow: bestCenter.pos.row, toCol: bestCenter.pos.col, label: '昆仑星落天劫!' });
             for (const e of enemies) {
               if (hexDistance(bestCenter.pos, e.pos) <= 1) {
-                host.dealDamage(caster, e, astralBp.params.starfallDmg, 'magic', { isAbility: true, triggerDepth: 1, label: '星落' });
+                host.dealDamage(caster, e, astralBp.params.starfallDmg, 'magic', { isAbility: true, triggerDepth: 1, label: '星落天劫' });
                 if (astralBp.params.stunSec > 0) host.applyStun(caster, e, astralBp.params.stunSec);
               }
             }

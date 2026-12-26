@@ -53,7 +53,7 @@ export const AudioQuickButtons: React.FC<AudioQuickButtonsProps> = ({ settings, 
       </button>
       <button
         className={`btn btn-sm ${settings.ambientEnabled ? 'btn-audio-amb' : ''}`}
-        title={settings.ambientEnabled ? '点击关闭遗迹暗夜氛围音' : '点击开启遗迹暗夜氛围音'}
+        title={settings.ambientEnabled ? '点击关闭仙境暗夜氛围音' : '点击开启仙境暗夜氛围音'}
         onClick={toggleAmbient}
       >
         {settings.ambientEnabled ? '🎵 氛围:开' : '🎵 氛围'}

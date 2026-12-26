@@ -44,7 +44,7 @@ interface PresetDef {
 
 const PRESETS: PresetDef[] = [
   {
-    name: '赤锋帝国 vs 星环议会',
+    name: '花果齐天 vs 昆仑仙庭',
     team0: () => [
       mkUnit('tielei', 0, 2, 2, ['vanguard_buckler_blade']),
       mkUnit('tiexue', 0, 4, 2, ['bloodforged_glaive']),
@@ -80,7 +80,7 @@ const PRESETS: PresetDef[] = [
     ],
   },
   {
-    name: '幽冥4复活 vs 翡翠森域',
+    name: '幽冥4地府还魂 vs 四海灵林',
     team0: () => [
       mkUnit('guzu', 0, 2, 2),
       mkUnit('hundeng', 3, 2, 2, ['battle_hymn_spear']),
@@ -96,7 +96,7 @@ const PRESETS: PresetDef[] = [
     ],
   },
   {
-    name: '五费神话巅峰特效对决 (5v5)',
+    name: '神话巅峰：悟空·姜子牙·二郎神 vs 阎罗王·嫦娥·大鹏 (5v5)',
     team0: () => [
       mkUnit('tiexue', 0, 2, 2, ['vanguard_buckler_blade', 'thorn_bastion']),
       mkUnit('zhanwang', 0, 4, 2, ['warlord_cleaver', 'crimson_vow_axe']),

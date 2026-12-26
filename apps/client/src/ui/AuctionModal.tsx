@@ -146,10 +146,10 @@ export const AuctionModal: React.FC<AuctionModalProps> = ({
                 className="phase-badge"
                 style={{ marginLeft: 8, borderColor: '#10b981', background: 'rgba(16,185,129,0.2)', color: '#34d399' }}
               >
-                逆风遗迹抵扣券 +{playerVoucher}g（仅限本轮抵扣）
+                逆风仙宝抵扣券 +{playerVoucher}g（仅限本轮抵扣）
               </span>
             )}
-            <h2 style={{ margin: '6px 0 2px', color: 'var(--gold-bright)' }}>遗迹珍宝拍卖行</h2>
+            <h2 style={{ margin: '6px 0 2px', color: 'var(--gold-bright)' }}>仙宝阁珍宝拍卖行</h2>
             <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>
               每位玩家秘密选择 1 件拍品出价（或不参与）。出价最高者胜出，实付 = min(自身出价, max(底价, 次高出价+1))；<b>同价平票时低血量一方直接胜出</b>；逆风低血玩家享有一次性拍卖抵扣券（优先抵扣、不折现）。
             </div>

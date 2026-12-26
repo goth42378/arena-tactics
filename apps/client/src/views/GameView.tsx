@@ -42,7 +42,7 @@ const HUMAN_ID = 'human';
 
 function createSoloMatch(seed: number) {
   const players = [
-    { playerId: HUMAN_ID, name: '你 (执政官)', isHuman: true, botId: 'human' },
+    { playerId: HUMAN_ID, name: '你 (封神执棋人)', isHuman: true, botId: 'human' },
     ...SEVEN_AI_OPPONENTS.map((bot, i) => ({
       playerId: `ai_${i}`,
       name: `${bot.meta.code} ${bot.meta.name}`,
@@ -805,7 +805,7 @@ export const GameView: React.FC<GameViewProps> = ({
           {isViewingSelf && clockworkCount >= 2 && (
             <div style={{ marginTop: 6, padding: 8, borderRadius: 7, background: 'rgba(245,158,11,0.12)', border: '1px solid rgba(245,158,11,0.45)' }}>
               <div style={{ fontSize: 11, fontWeight: 800, color: '#fde047', marginBottom: 5 }}>
-                铸械工坊 · 机械造物选择
+                墨家天工 · 机关兽选择
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                 {(['heavy_bastion', 'auto_turret', 'energy_nexus'] as ConstructType[]).map((ct) => {
@@ -824,7 +824,7 @@ export const GameView: React.FC<GameViewProps> = ({
                             row: ct === 'heavy_bastion' ? 0 : ct === 'energy_nexus' ? 2 : 3,
                             col: 3,
                           },
-                          `切换机械造物：${spec.name}`
+                          `切换机关兽：${spec.name}`
                         )
                       }
                     >
@@ -840,7 +840,7 @@ export const GameView: React.FC<GameViewProps> = ({
           {isViewingSelf && merchantActive && (
             <div style={{ marginTop: 6, padding: 8, borderRadius: 7, background: 'rgba(234,179,8,0.12)', border: '1px solid rgba(234,179,8,0.45)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, fontWeight: 800, color: '#fde047', marginBottom: 5 }}>
-                <span>金帆商会货物</span>
+                <span>财神宝阁财气</span>
                 <span>{humanInternal.merchantCargo} 点</span>
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 4 }}>
@@ -1535,7 +1535,7 @@ export const GameView: React.FC<GameViewProps> = ({
             <div style={{ textAlign: 'center', marginBottom: 16 }}>
               <span className="round-pill">对局结束 · 第 {humanInternal.placement} 名</span>
               <h2 style={{ margin: '10px 0 4px', color: humanInternal.placement === 1 ? '#fde047' : '#f8fafc' }}>
-                {humanInternal.placement === 1 ? '登顶弈境 · 诸王之冠！' : `最终排名：第 ${humanInternal.placement} 名`}
+                {humanInternal.placement === 1 ? '登顶封神 · 齐天之冠！' : `最终排名：第 ${humanInternal.placement} 名`}
               </h2>
               <div style={{ fontSize: 12, color: '#34d399' }}>
                 本局完整确定性回放已自动保存至回放库（Seed #{engine.seed}）

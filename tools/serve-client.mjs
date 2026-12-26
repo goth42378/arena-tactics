@@ -128,7 +128,7 @@ function startListening(port, retriesLeft) {
     const query = mode && mode !== 'menu' ? `/?mode=${encodeURIComponent(mode)}` : '/';
     const url = `http://127.0.0.1:${port}${query}`;
     console.log('====================================================');
-    console.log('  《弈境：诸王纷争》 Project Arena 本地客户端服务已就绪');
+    console.log('  《弈境：封神西游》 Project Arena 本地客户端服务已就绪');
     console.log(`  访问地址: ${url}`);
     console.log('  关闭此窗口即可退出游戏服务（纯本地运行，不联网）');
     console.log('====================================================');

@@ -1105,7 +1105,7 @@ export class MatchEngine {
           roundKey: this.roundKey,
           team0PlayerId: p.playerId,
           team1PlayerId: 'pve',
-          team1Name: `野怪波次 ${this.roundKey}`,
+          team1Name: `妖邪来袭 ${this.roundKey}`,
           isGhost: false,
           isPve: true,
           result,

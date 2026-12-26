@@ -1,654 +1,655 @@
 import type { PixelSpriteDef } from './types';
 
 /**
- * Hand-crafted 16x16 pixel-art hero sprites — Part 1:
- * F01 赤锋帝国 (7), F02 星环议会 (6), F03 翡翠森域 (6).
+ * Hand-crafted 16x16 pixel-art mythological hero sprites for 《弈境：封神西游》 — Part 1:
+ * F01 花果齐天 (7), F02 昆仑仙庭 (6), F03 四海灵林 (6).
  * Every row is strictly 16 characters wide; '.' is transparent.
  */
 export const SPRITES_PART_1: Record<string, PixelSpriteDef> = {
-  // ==================== F01 赤锋帝国 (7) ====================
+  // ==================== F01 花果齐天 (7) ====================
 
-  // 01 铁垒: 平顶铁桶盔 + 琥珀目镜 + 巨型方塔盾 + 铁枪
+  // 01 沙僧: 戒箍光头 + 浓密大胡子 + 黄金骷髅大佛珠 + 月牙降妖宝杖
   tielei: {
     width: 16,
     height: 16,
     palette: {
       K: '#090d16',
-      S: '#cbd5e1', // steel highlight
-      M: '#64748b', // steel mid
-      D: '#334155', // steel dark
-      R: '#b91c1c', // crimson tunic
-      A: '#991b1b', // crimson dark
-      G: '#fbbf24', // gold visor & trim
-      W: '#92400e', // spear shaft
+      P: '#f5cba7', // skin
+      G: '#fbbf24', // golden headband & beads
+      H: '#1f2937', // thick beard
+      B: '#1d4ed8', // monk blue robe
+      D: '#1e3a8a', // robe shade
+      R: '#b91c1c', // crimson sash
+      S: '#e2e8f0', // crescent spade blade
+      W: '#92400e', // staff shaft
     },
     rows: [
-      '......KKKK...K..',
-      '.....KSSMMK..SK.',
-      '.....KSMMMK..WK.',
-      '.....KGGGGK..WK.',
-      '....KKDDDDKK.WK.',
-      '.KKKKKRRRRKK.WK.',
-      'KGGGGKRRRMMK.WK.',
-      'KGSSGKRRMMMK.WK.',
-      'KGSGGKRDDDDK.WK.',
-      'KGSSGKRRRRRKKWK.',
-      'KGMMGKAAKKAAK.K.',
-      'KGGGGKDD..DDK...',
-      '.KKKKKDD..DDK...',
-      '.....KDD..DDK...',
-      '.....KKK..KKK...',
+      '....KKKKK....KSK',
+      '...KPPPPPK..KSSK',
+      '...KGGGGGK...KWK',
+      '...KPHPHPK...KWK',
+      '...KHHHHHK...KWK',
+      '..KKHGGGHKK..KWK',
+      '.KBBGKGKGBBK.KWK',
+      '.KBBBRRRBBBK.KWK',
+      '.KBDBRRRBDKK.KWK',
+      '..KDBBBBBK...KWK',
+      '..KDDKKDDK...KWK',
+      '..KDD..DDK...KWK',
+      '..KBB..BBK...KSK',
+      '..KKK..KKK....K.',
+      '................',
       '................',
     ],
   },
 
-  // 02 灰牙: 尖耳灰狼头 + 獠牙 + 猩红围巾 + 双骨爪
+  // 02 猪八戒: 招牌粉色大猪耳+翘猪鼻 + 黑僧帽 + 肥硕蓝袍 + 九齿铁钉耙
   huiya: {
     width: 16,
     height: 16,
     palette: {
       K: '#090d16',
-      L: '#cbd5e1', // light grey fur
-      F: '#64748b', // mid grey fur
-      D: '#334155', // dark fur
-      E: '#f87171', // fierce red eyes
-      W: '#f8fafc', // fangs & claws
-      R: '#dc2626', // crimson scarf
-      A: '#7f1d1d', // dark crimson
+      D: '#1f2937', // black cap & dark cloth
+      P: '#fda4af', // pink pig face & ears
+      N: '#fb7185', // rosy pig snout
+      E: '#0f172a', // eyes
+      B: '#334155', // robe
+      R: '#dc2626', // crimson belt
+      S: '#cbd5e1', // 9-tooth rake steel
+      W: '#92400e', // rake handle
     },
     rows: [
-      '...KK......KK...',
-      '..KLFK....KFLK..',
-      '..KLFFKKKKFFLK..',
-      '..KFFFFLLFFFFK..',
-      '..KFKEFLLFEKFK..',
-      '...KFFLWWLFFK...',
-      '...KDFWWWWFDK...',
-      '..KKRRRRRRRRKK..',
-      '.KWRRRAFFARRRWK.',
-      'KWWRRDDDDDDRRWWK',
-      'KW.KRDDDDDDRK.WK',
-      'K..KKDFFFFDKK..K',
-      '....KDFKKFDK....',
-      '...KDDK..KDDK...',
-      '...KKK....KKK...',
+      '....KKKKK...KSKS',
+      '...KDDDDDK..KSSS',
+      '.KKPPPPPPPKK.KWK',
+      'KPPPEPPPEPPPKKWK',
+      '.KKPPNNNPPKK.KWK',
+      '...KPPPPPK...KWK',
+      '..KKBBBBBBKK.KWK',
+      '.KBBBBBBBBBKKKWK',
+      '.KBBBRRRRBBK.KWK',
+      '.KBBBBBBBBBK.KWK',
+      '..KDDDDDDDDK.KWK',
+      '...KDDKKDDK..KWK',
+      '...KDD..DDK...K.',
+      '...KKK..KKK.....',
+      '................',
       '................',
     ],
   },
 
-  // 03 赤羽: 猩红羽冠剑客 + 飘逸红发 + 双交叉银剑
+  // 03 六耳猕猴: 招牌双层尖红金猴耳 + 红额带 + 黑金甲 + 随心铁杆兵
   chiyu: {
     width: 16,
     height: 16,
     palette: {
       K: '#090d16',
-      R: '#f43f5e', // bright crimson hair/plume
-      C: '#be123c', // deep crimson
-      P: '#fde68a', // skin
-      E: '#0f172a', // eyes
-      G: '#fbbf24', // gold trim/hilt
-      S: '#f8fafc', // silver blade
-      M: '#94a3b8', // blade shade
-      D: '#1f2937', // dark duelist tunic
+      R: '#f43f5e', // crimson ears & bandana
+      G: '#fbbf24', // golden eye & rod tips
+      M: '#78350f', // dark monkey fur
+      P: '#fde68a', // monkey face
+      D: '#1f2937', // dark iron armor
+      S: '#e2e8f0', // steel rod
+      C: '#be123c', // crimson trim
     },
     rows: [
-      '.......KKK......',
-      '.....KKRRRK.....',
-      '....KRRRRCCK..K.',
-      '.K..KRCCCCK..KSK',
-      'KSK.KPPPPP..KSMK',
-      '.KSKKEPPEP.KSMK.',
-      '..KSKKPPPKKSMK..',
-      '...KGGDDGGGMK...',
-      '..KRRDDDDDRGK...',
-      '..KCRDDGDDCCK...',
-      '...KCDDDDDKK....',
-      '....KDDKKDDK....',
-      '....KCC..CCK....',
-      '...KDDK..KDDK...',
-      '...KKK....KKK...',
+      '..KK....KK...KK.',
+      '.KRRKKKKRRK.KGGK',
+      'KRRMGGGGMRRKKSK.',
+      '.KKMPPPPMKK.KSK.',
+      '..KMGPPGMK..KSK.',
+      '...KPPPPK..KSK..',
+      '..KKDDDDKKKGGK..',
+      '.KCCDDDDDDCCK...',
+      '.KCDDDDDDDCDK...',
+      '..KCDGGGDCK.....',
+      '...KDDKKDDK.....',
+      '...KCC..CCK.....',
+      '...KDD..DDK.....',
+      '...KKK..KKK.....',
+      '................',
       '................',
     ],
   },
 
-  // 04 火铳: 宽檐红羽火枪帽 + 铜铁长火铳 + 炽炎枪口火花
+  // 04 红孩儿: 冲天烈焰红发 + 双揪揪 + 红肚兜 + 掌托炽热三昧真火球
   huochong: {
     width: 16,
     height: 16,
     palette: {
       K: '#090d16',
-      H: '#991b1b', // crimson hat
-      F: '#fb923c', // bright flame/feather
-      Y: '#fef08a', // spark yellow
+      F: '#f97316', // flame hair & fireball
+      Y: '#fef08a', // bright fire core
+      R: '#dc2626', // scarlet hair & vest
       P: '#fed7aa', // skin
       E: '#0f172a', // eyes
-      C: '#dc2626', // coat
-      B: '#78350f', // wood stock & leather
-      S: '#94a3b8', // barrel iron
-      G: '#f59e0b', // brass trim
+      G: '#fbbf24', // gold neck ring
+      B: '#78350f', // shorts
     },
     rows: [
-      '....KKK.........',
-      '...KFFHK........',
-      '..KHHHHHHK......',
-      '.KKKKKKKKKK.....',
-      '...KPPPPPK......',
-      '...KPEPEPK....Y.',
-      '....KPPPK....YFY',
-      '...KKCCCGGKKKFFK',
-      '..KBBCCCSSSSSSFK',
-      '..KBBCCCBBBBGGK.',
-      '...KCCCCCGCK....',
-      '...KBBBBBBBK....',
-      '...KBBK.KBBK....',
-      '...KBBK.KBBK....',
-      '...KKK...KKK....',
+      '....K.KK.K......',
+      '...KRFFFRRK..Y..',
+      '..KRRFFFFRRKYFY.',
+      '...KPPPPPPK.KFK.',
+      '...KPEPPPEK..K..',
+      '....KPPPPK..KFK.',
+      '...KKGGGGKKKFFK.',
+      '..KRRRRRRRRK.K..',
+      '..KRRYRRYRRK....',
+      '...KRRRRRRK.....',
+      '...KBBBBBBK.....',
+      '...KBBKKBBK.....',
+      '...KPP..PPK.....',
+      '...KKK..KKK.....',
+      '................',
       '................',
     ],
   },
 
-  // 05 焚锋: 烈焰角盔 + 猩红重肩甲 + 斜扛熔岩巨剑
+  // 05 哪吒: 双丸子头红发带 + 飘飞混天绫 + 火尖枪 + 脚踏双烈焰风火轮!!
   fenfeng: {
     width: 16,
     height: 16,
     palette: {
       K: '#090d16',
-      Y: '#fef08a', // molten core
-      O: '#f97316', // flame orange
-      R: '#be123c', // crimson armor
-      D: '#374151', // dark iron
-      S: '#94a3b8', // iron edge
-      E: '#fbbf24', // glowing eyes
+      D: '#111827', // black hair buns
+      R: '#e11d48', // crimson Huntianling sash
+      P: '#ffedd5', // skin
+      E: '#0f172a', // fierce eyes
+      G: '#fbbf24', // gold collar & spear
+      W: '#f8fafc', // lotus tunic
+      O: '#f97316', // Wind-Fire Wheels flame
+      Y: '#fef08a', // wheel core
     },
     rows: [
-      '......KK....KK..',
-      '..K..KOYK..KOYK.',
-      '.KDK.KOOK.KOYK..',
-      '.KDDKKDDKKOYK...',
-      '..KDDDDDDKYK....',
-      '..KDEKDDEKK.....',
-      '.KKRRDDDDKKK....',
-      'KRRRDDRRRDDK....',
-      'KRDDDRRRDDDK....',
-      '.KKDRROORDK.....',
-      '..KDRRRRRDK.....',
-      '...KDDKKDDK.....',
-      '...KRR..RRK.....',
-      '..KDDK..KDDK....',
-      '..KKK....KKK....',
+      '..KK....KK...KK.',
+      '.KDDK..KDDK.KOYK',
+      '..KDRKKRDK..KGGK',
+      '...KPPPPK...KGK.',
+      '.RRKPEPEKRR.KGK.',
+      'KRRKKPPKKRRKKGK.',
+      'KR.KGGGGK.RKKGK.',
+      '...KWWWWK..K.GK.',
+      '...KWRRWK....GK.',
+      '...KWWWWK....K..',
+      '...KRRKRRK......',
+      '..KOYK.KYOK.....',
+      '.KOOYK.KYOOK....',
+      '..KKK...KKK.....',
+      '................',
       '................',
     ],
   },
 
-  // 06 铁血统领: 高金羽黑铁元帅盔 + 暗红披风 + 金边鸢盾 + 重锤
+  // 06 牛魔王: 巨幅弯曲象牙大牛角 + 金鼻环黑牛首 + 红金重铠 + 巨斧
   tiexue: {
     width: 16,
     height: 16,
     palette: {
       K: '#090d16',
-      G: '#f59e0b', // gold crest & trim
-      Y: '#fde047', // bright gold
-      D: '#1e293b', // black iron
-      S: '#64748b', // iron highlight
-      R: '#881337', // royal crimson cape
-      C: '#be123c', // crimson highlight
+      W: '#fef3c7', // huge ivory bull horns
+      B: '#451a03', // bull head dark brown
+      R: '#991b1b', // crimson armor
+      G: '#f59e0b', // gold nose ring & trim
+      Y: '#fde047', // glowing eyes
+      D: '#1e293b', // iron plates
+      S: '#cbd5e1', // iron axe blade
     },
     rows: [
-      '......KYYK......',
-      '.....KYYYYK.....',
-      '.....KGGGGK..KK.',
-      '....KSDDDDSKKSSK',
-      '....KDYDDYDKSSSK',
-      '...KKDDDDDDKKGK.',
-      '..KRRRRGGRRRKDK.',
-      '.KGGKRRRRRRRKDK.',
-      'KGYGKRRGGRRKKDK.',
-      'KGKGKCRGGCRK.K..',
-      'KGKGKCDDDDCK....',
-      '.KGGKDDDDDDK....',
-      '..KKKDDKKDDK....',
-      '....KDD..DDK....',
-      '....KKK..KKK....',
+      '.KK......KK.....',
+      'KWWK....KWWK.KK.',
+      'KWKKBBBBKKWKKSSK',
+      '.KKBYYYYBKK.KSSK',
+      '...KBBBBK...KGGK',
+      '...KBGGGK...KDK.',
+      '..KKRRRRRKK.KDK.',
+      '.KDRRGGGRRDKKDK.',
+      '.KDRRRRRRRDK.K..',
+      '.KDDGGGGDDK.....',
+      '..KDDDDDDK......',
+      '...KDDKKDDK.....',
+      '...KRR..RRK.....',
+      '...KKK..KKK.....',
+      '................',
       '................',
     ],
   },
 
-  // 07 战王: 黄金巨角王冠 + 赤焰披风 + 左擎不屈赤金战旗 + 右执重斧
+  // 07 孙悟空: 凤翅紫金冠+双长红金雉鸡尾 + 火眼金睛 + 黄金锁子甲 + 赤焰披风 + 金箍棒!!
   zhanwang: {
     width: 16,
     height: 16,
     palette: {
       K: '#090d16',
-      Y: '#fde047', // emperor gold
-      G: '#f59e0b', // deep gold
-      R: '#e11d48', // blazing scarlet
-      C: '#881337', // dark crimson
-      D: '#0f172a', // obsidian armor
-      S: '#e2e8f0', // axe blade
+      Y: '#fde047', // golden crown & cudgel
+      G: '#f59e0b', // golden armor & fur
+      R: '#e11d48', // scarlet cape & plumes
+      P: '#fed7aa', // monkey face
+      B: '#92400e', // monkey fur brown
+      D: '#1e293b', // dark boot/underarmor
     },
     rows: [
-      '.KKK..KY.YK.....',
-      'KRRRK.KYGYK.....',
-      'KRYRK.KGGGK..KK.',
-      'KRRRK.KDDDK.KSSK',
-      'KCCGK.KYDYK.KSSK',
-      '.KKGK.KDDDK.KGGK',
-      '..KGKKRYYRRKKGK.',
-      '..KGKCRDDDRCGK..',
-      '..KGKCRYYDRCK...',
-      '..KGKCRDDDRCK...',
-      '..KGKCCGGGCCK...',
-      '..KGKCDKKDCK....',
-      '..KGKDD..DDK....',
-      '..KGKGG..GGK....',
-      '..KK.KK..KK.....',
+      'KRK......KRK..K.',
+      '.KRYK..KYRK..KYK',
+      '..KKYYYYKK...KRK',
+      '...KBBBBK....KYK',
+      '..KBPPPPBK...KYK',
+      '..KBYPPYBK...KYK',
+      '.KKRPPPPKK...KYK',
+      'KRRKGGGGKKRKKRYK',
+      'KRRKGYYGKKRK.KYK',
+      'KRRKGGGGKRK..KYK',
+      '.KRKGRRGKK...KRK',
+      '..KKDKKDK....KYK',
+      '...KDD.DDK...KYK',
+      '...KGG.GGK....K.',
+      '...KKK.KKK......',
       '................',
     ],
   },
 
-  // ==================== F02 星环议会 (6) ====================
+  // ==================== F02 昆仑仙庭 (6) ====================
 
-  // 08 星火: 经典尖顶星蓝法师帽 + 蔚蓝法袍 + 施放奥术飞弹
+  // 08 申公豹: 高髻道冠 + 狡黠眼神山羊胡 + 靛青道袍 + 掌中雷咒球
   xinghuo: {
     width: 16,
     height: 16,
     palette: {
       K: '#090d16',
-      B: '#0284c7', // astral blue
-      D: '#1e3a8a', // deep robe
-      C: '#7dd3fc', // arcane cyan
-      W: '#f0f9ff', // bright core
+      D: '#1e1b4b', // dark Daoist hair/robe
+      B: '#0284c7', // Kunlun cyan-blue robe
+      C: '#7dd3fc', // thunder orb
+      W: '#ffffff', // orb spark
       P: '#fed7aa', // skin
-      E: '#0f172a', // eyes
-      Y: '#fde047', // hat star
+      G: '#fbbf24', // crown pin
     },
     rows: [
-      '.......KK.......',
-      '......KBBK......',
-      '.....KBBBBK.....',
-      '....KBBYBBBK....',
-      '..KKCCCCCCCCKK..',
-      '..KKKPPPPPPKKK..',
-      '....KPEPPPEK.CW.',
-      '.....KPPPPK.CWWC',
-      '....KKBBBBKK.CW.',
-      '...KBBBBBBBKK...',
-      '...KBBDBBBDBK...',
-      '...KDDDDDDDDK...',
-      '...KDDCCCCDDK...',
-      '...KDDDDDDDDK...',
-      '....KKKKKKKK....',
+      '......KK........',
+      '.....KGGK.......',
+      '....KDDDDK......',
+      '....KPPPPK...CW.',
+      '....KPKKPK..CWWC',
+      '....KPPDPK...CW.',
+      '...KKBGBBKK..K..',
+      '..KBBDBBBBBBKK..',
+      '..KBBBBBBBDBK...',
+      '..KDDCCCCDDK....',
+      '..KDDDDDDDDK....',
+      '..KDDDBBDDDK....',
+      '..KDDDDDDDDK....',
+      '...KKKKKKKK.....',
+      '................',
       '................',
     ],
   },
 
-  // 09 银铃: 银白短发 + 新月银发饰 + 晴空祭司裙 + 闪烁银铃铛
+  // 09 唐僧: 五瓣金红毗卢佛冠 + 慈悲面容 + 锦襕红金袈裟 + 九环锡杖
   yinling: {
     width: 16,
     height: 16,
     palette: {
       K: '#090d16',
-      W: '#f8fafc', // silver-white hair & dress
-      S: '#cbd5e1', // silver shade
-      C: '#38bdf8', // sky cyan
-      L: '#e0f2fe', // sparkle
-      P: '#ffedd5', // skin
-      E: '#0284c7', // blue eyes
-      Y: '#fef08a', // bell clapper
+      Y: '#fde047', // golden staff & crown
+      G: '#f59e0b', // kasaya gold trim
+      R: '#dc2626', // scarlet kasaya
+      W: '#f8fafc', // inner white robe
+      P: '#ffedd5', // serene face
+      E: '#0f172a', // eyes
     },
     rows: [
-      '.....KLLK.......',
-      '....KWWWWK......',
-      '...KWWSSWWK.....',
-      '..KWWPPPPWWK..L.',
-      '..KWPEPPPEWK.KCK',
-      '..KWWPPPPWWKKWWK',
-      '...KKKPPKKKKWSWK',
-      '...KCCWWCCKKWYK.',
-      '..KCCWWWWCCK.L..',
-      '..KCCWWWWCCK....',
-      '..KSCWWWWCSK....',
-      '..KSCCCCCCSK....',
-      '..KWWWWWWWWK....',
-      '...KKWKKWKK.....',
-      '....KK..KK......',
+      '....KYYK....KYYK',
+      '...KRYRYK..KYKKY',
+      '...KGGGGK...KYK.',
+      '...KPPPPK...KYK.',
+      '...KPEPEK...KYK.',
+      '....KPPK....KYK.',
+      '...KWRRGK...KYK.',
+      '..KWRRGRRK.KKYK.',
+      '..KWGRRRGK..KYK.',
+      '..KWRRRRGK..KYK.',
+      '..KWWGRWWK..KYK.',
+      '..KWWWWWWK..KYK.',
+      '..KWWWWWWK...K..',
+      '...KKKKKK.......',
+      '................',
       '................',
     ],
   },
 
-  // 10 星缚: 靛蓝高领兜帽 + 额间第三眼 + 悬浮引力星环
+  // 10 托塔李靖: 金盔长须天王 + 蓝金天将铠 + 掌托发光七宝玲珑金塔!!
   xingfu: {
     width: 16,
     height: 16,
     palette: {
       K: '#090d16',
-      I: '#312e81', // indigo hood
-      B: '#2563eb', // royal blue
-      L: '#a5b4fc', // lavender glow
-      V: '#818cf8', // gravity ring
-      W: '#ffffff', // third eye core
-      D: '#0f172a', // void face
+      Y: '#fde047', // glowing golden pagoda
+      G: '#f59e0b', // gold armor
+      B: '#2563eb', // heavenly blue cape
+      D: '#1e3a8a', // dark armor
+      P: '#fed7aa', // face
+      H: '#1f2937', // beard
+      W: '#ffffff', // pagoda glow
     },
     rows: [
-      '.....KKKK.......',
-      '....KIIIIK...VV.',
-      '...KIIBIIIK.V..V',
-      '...KIWLDIIK.VWWV',
-      '...KIDLDIDK.V..V',
-      '...KIIBBIIK..VV.',
-      '..KKIBBBBIKK....',
-      '.KIIBBLLBBIIK...',
-      '.KIBBBLBLBBIK...',
-      '..KIBBBBBBBK....',
-      '..KIIBBBBIIK....',
-      '..KIIILLIIIK....',
-      '..KIIIIIIIIK....',
-      '...KKI..IKK.....',
-      '....KK..KK......',
+      '....KGGK....KY..',
+      '...KGGGGK..KYYK.',
+      '...KPPPPK..KGWK.',
+      '...KPHHPK.KYYYYK',
+      '...KHHHHK.KGGWGK',
+      '..KKGGGGKKKYYYYK',
+      '.KBBGYYGBBKGGGGK',
+      '.KBBGGGGGBBKKK..',
+      '.KDBBGGGBBDK....',
+      '..KDDDDDDDK.....',
+      '..KDDGGDDK......',
+      '...KDDKKDDK.....',
+      '...KGG..GGK.....',
+      '...KKK..KKK.....',
+      '................',
       '................',
     ],
   },
 
-  // 11 流光: 白发晶冠折光术士 + 折射棱镜水晶
+  // 11 太乙真人: 白发金簪圆脸仙师 + 蔚蓝道袍 + 挥舞发光白拂尘
   liuguang: {
     width: 16,
     height: 16,
     palette: {
       K: '#090d16',
-      W: '#f8fafc', // white hair & glint
-      C: '#67e8f9', // prism cyan
-      B: '#0ea5e9', // azure robe
-      D: '#0c4a6e', // deep sea coat
-      P: '#fed7aa', // skin
-      E: '#0369a1', // eyes
-      M: '#f472b6', // rainbow refraction pink
+      W: '#f8fafc', // white hair & horsetail whisk
+      C: '#67e8f9', // celestial cyan glow
+      B: '#0ea5e9', // Daoist azure robe
+      D: '#0c4a6e', // deep trim
+      P: '#fed7aa', // cheerful round face
+      G: '#fbbf24', // hair pin & whisk handle
+      E: '#0f172a', // eyes
     },
     rows: [
-      '......KCK....W..',
-      '....KKCWC...KCK.',
-      '...KWWWWWK.KCWCK',
-      '...KWPPPPWKKCMCK',
-      '...KWEPPWEK.KCK.',
-      '....KPPPPK...W..',
-      '...KKBBBBKKK....',
-      '..KBBCCCCBBK....',
-      '..KDBBWWBBBK....',
-      '..KDBBBBBDDK....',
+      '.....KGGK...WW..',
+      '....KWWWWK.WWCW.',
+      '...KWWPPWWKWWWK.',
+      '...KWPEPEWK.KGK.',
+      '...KWWPPWWK.KGK.',
+      '....KKWWKK..KGK.',
+      '...KKBBBBKKKGK..',
+      '..KBBCCCCBBKK...',
+      '..KDBBWWBBDK....',
+      '..KDBBBBBBDK....',
       '..KDDCCCCDDK....',
       '..KDDDDDDDDK....',
-      '...KDDKKDDK.....',
-      '...KBB..BBK.....',
-      '...KKK..KKK.....',
+      '...KKD..DKK.....',
+      '....KK..KK......',
+      '................',
       '................',
     ],
   },
 
-  // 12 月蚀: 悬浮银紫新月冠 + 暗夜头纱 + 紫色眼眸 + 月华法杖
+  // 12 嫦娥: 乌黑仙髻 + 发光银金新月头饰 + 紫白广袖飘带 + 广寒月华
   yueshi: {
     width: 16,
     height: 16,
     palette: {
       K: '#090d16',
-      M: '#e9d5ff', // bright crescent moon
-      V: '#c084fc', // violet glow
-      P: '#7e22ce', // deep violet
-      B: '#1d4ed8', // midnight blue
-      D: '#1e1b4b', // abyssal robe
-      W: '#ffffff', // glint
+      Y: '#fef08a', // golden moon hairpin
+      M: '#e9d5ff', // silver-lavender silk
+      V: '#c084fc', // moon violet glow
+      H: '#1e1b4b', // dark black hair
+      P: '#ffedd5', // fair face
+      B: '#312e81', // midnight gown
+      W: '#ffffff', // moonlight orb
     },
     rows: [
-      '....KK...KK.....',
-      '...KMMK.KMMK..K.',
-      '...KMVKKKVMK.KMK',
-      '....KDDDDDK..KVK',
-      '...KDDVVDDDK.KPK',
-      '...KDVDDVDDK.KDK',
-      '...KDDDDDDDK.KDK',
-      '..KKBBVVBBBKKKDK',
-      '..KDBBMMBBBDKKDK',
-      '..KDBBBBBBBK.KDK',
-      '..KDDPBBPDDK.KDK',
-      '..KDDPPPPDDK..K.',
-      '..KDDDDDDDDK....',
-      '...KKDDDDKK.....',
-      '....KKKKKK......',
+      '....KY..YK......',
+      '...KYYHHYYK..W..',
+      '...KHHHHHHK.WVW.',
+      '...KHPPPPKK..W..',
+      '...KHPKKPK..KVK.',
+      '.MMKKPPPPKKMMK..',
+      'KMMKMVVVVMKMMK..',
+      'KM.KMVWWVMK.MK..',
+      '...KMBBBBKM.....',
+      '..KMMBBBBMMK....',
+      '..KMBBMMBBMK....',
+      '..KMBBBBBBMK....',
+      '..KMMMMMMMMK....',
+      '...KKKKKKKK.....',
+      '................',
       '................',
     ],
   },
 
-  // 13 星主: 背后悬浮黄金星环 + 白发穹顶执政官 + 双手浮空星光球
+  // 13 姜子牙: 白发长白须金莲冠 + 左展发光金色封神榜 + 右握打神鞭!!
   xingzhu: {
     width: 16,
     height: 16,
     palette: {
       K: '#090d16',
-      Y: '#fde047', // radiant gold halo
-      G: '#f59e0b', // deep gold
-      W: '#f8fafc', // celestial white hair
-      C: '#38bdf8', // astral cyan
-      B: '#0284c7', // royal blue
-      D: '#0f172a', // starry midnight mantle
+      Y: '#fde047', // Fengshen Scroll & golden crown
+      G: '#f59e0b', // God-beating whip
+      W: '#f8fafc', // long white hair & beard
+      C: '#38bdf8', // celestial cyan aura
+      B: '#0284c7', // Kunlun strategist robe
+      D: '#0f172a', // starry mantle
+      P: '#fed7aa', // face
     },
     rows: [
-      '....KYYYYK......',
-      '...KYKKKKYK.....',
-      '..KYKWWWWKYK....',
-      '..KYKWCCWKYK....',
-      '...KKWWWWKK.....',
-      '.CY.KKYYKK.YC...',
-      'CWWCKBBBBKCWWC..',
-      '.CYKDDYYDDKCY...',
-      '...KDDBBDDK.....',
-      '..KDDYBBYDDK....',
-      '..KDDBCCBDDK....',
-      '..KDDDBBDDDDK...',
-      '...KDDYYDDK.....',
-      '....KDDDDK......',
-      '.....KCCK.......',
-      '......KK........',
+      '.....KYYK.......',
+      '.KKK.KWWK....K..',
+      'KYYYKWWWWK..KGK.',
+      'KYCYKWPPWK..KGK.',
+      'KYYYKWWWWK..KYK.',
+      'KYCYKKWWKK..KGK.',
+      '.KKKBBWWBBKKKGK.',
+      '..KDBBWWBBDKKGK.',
+      '..KDBYWWYBDK.K..',
+      '..KDDBCCBBDK....',
+      '..KDDDBBDDDK....',
+      '..KDDYYYYDDK....',
+      '...KDDDDDDK.....',
+      '....KKCCKK......',
+      '.....KKKK.......',
+      '................',
     ],
   },
 
-  // ==================== F03 翡翠森域 (6) ====================
+  // ==================== F03 四海灵林 (6) ====================
 
-  // 14 苔卫: 头顶嫩绿双叶芽的圆滚滚苔藓小石灵
+  // 14 龟丞相: 戴翠玉官帽的圆滚滚绿甲老寿龟 + 翡翠龟背 + 玉杖
   taiwei: {
     width: 16,
     height: 16,
     palette: {
       K: '#090d16',
-      L: '#86efac', // bright sprout & eyes
-      G: '#22c55e', // lush moss
-      M: '#15803d', // mid moss
-      D: '#3f6212', // dark olive moss
-      S: '#78716c', // forest stone
-      B: '#44403c', // dark stone
+      C: '#38bdf8', // official hat gem
+      G: '#15803d', // turtle shell green
+      L: '#86efac', // turtle skin mint
+      Y: '#fde047', // shell pattern gold
+      D: '#14532d', // deep shell
+      W: '#f8fafc', // wise beard
     },
     rows: [
-      '....KK..KK......',
-      '...KLLKKLLK.....',
-      '....KKGGKK......',
-      '...KKGGGGKK.....',
-      '..KGGGGGGGGK....',
-      '.KGGMMGGMMGGK...',
-      '.KGMLKGGKLMGK...',
-      '.KGMMMMMMMMGK...',
-      'KSSMDDDDDDMSSK..',
-      'KSSMDSSSSDSSSK..',
-      'KBBMDSSSSDBBBK..',
-      '.KKBDDDDDDBKK...',
-      '...KBBKKBBK.....',
-      '...KBB..BBK.....',
-      '...KKK..KKK.....',
+      '....KKKKK.......',
+      '...KGGCGK....K..',
+      '..KKLLLLKK..KLK.',
+      '..KLKLLKLK..KGK.',
+      '..KLLWWLLK..KGK.',
+      '.KKGGYYGGKK.KGK.',
+      'KGGYGGGGYGGKKGK.',
+      'KGGGYGGYGGGK.GK.',
+      'KGDGGGGGGDGK.GK.',
+      '.KDDDDDDDDK..K..',
+      '..KLLKKLLK......',
+      '..KGG..GGK......',
+      '..KKK..KKK......',
+      '................',
+      '................',
       '................',
     ],
   },
 
-  // 15 青枝: 精灵尖耳翡翠兜帽 + 木质荆棘长弓 + 荧光毒箭
+  // 15 小龙女: 碧发小珊瑚龙角 + 翠绿仙裙 + 碧波水灵长弓
   qingzhi: {
     width: 16,
     height: 16,
     palette: {
       K: '#090d16',
-      G: '#10b981', // emerald hood/tunic
-      D: '#064e3b', // dark forest
-      L: '#a7f3d0', // poison arrow glow
-      P: '#fed7aa', // elf skin
-      E: '#065f46', // eyes
-      W: '#92400e', // wooden bow
-      S: '#e2e8f0', // bowstring
+      C: '#fb7185', // coral dragon horns
+      T: '#10b981', // teal-emerald hair/gown
+      D: '#064e3b', // dark sea trim
+      L: '#a7f3d0', // aqua arrow glow
+      P: '#ffedd5', // skin
+      E: '#0f172a', // eyes
+      W: '#38bdf8', // water bow
     },
     rows: [
-      '....KKKKK.......',
-      '...KGGGGGK..KK..',
-      '..KGDDDDGGKKWK..',
-      '.KPPGGGGPPK.KWK.',
-      '..KPEPPPEK..SWK.',
-      '...KPPPPK..KSWK.',
-      '..KKGGGGKKLLSWLK',
-      '..KGDGGDGKK.SWK.',
-      '..KGDDDDGK..KWK.',
-      '...KGGGGK..KKWK.',
-      '...KDDDDK...KK..',
-      '...KDDKDK.......',
-      '...KWW.WK.......',
-      '...KKK.KK.......',
+      '...KK..KK.......',
+      '..KCKTTKCK..KK..',
+      '...KTTTTK..KWK..',
+      '...KPPPPK...KWK.',
+      '...KPEPEK..KLWK.',
+      '....KPPK..KLLWLK',
+      '...KTTTTKK..KWK.',
+      '..KTTLLTTK..KWK.',
+      '..KTDTTDTK.KWK..',
+      '..KTTTTTTK.KK...',
+      '..KDDDDDDK......',
+      '...KTTKTTK......',
+      '...KKK.KKK......',
+      '................',
       '................',
       '................',
     ],
   },
 
-  // 16 岩木: 宽厚巨岩树皮肩甲 + 发光翡翠眼 + 巨木臂
+  // 16 黑熊精: 浑圆大熊耳黑毛巨汉 + 金项圈 + 绿战袍 + 黑铁长枪
   yanmu: {
     width: 16,
     height: 16,
     palette: {
       K: '#090d16',
-      B: '#713f12', // bark brown
-      T: '#a16207', // bark highlight
-      G: '#047857', // dark moss
-      L: '#6ee7b7', // glowing eyes/runes
-      S: '#64748b', // stone shoulder
-      D: '#334155', // dark stone
+      D: '#1f2937', // black bear fur
+      S: '#475569', // fur highlight
+      B: '#78350f', // bear snout
+      Y: '#fbbf24', // gold chest medallion & eyes
+      G: '#047857', // forest battle robe
+      L: '#6ee7b7', // trim
+      M: '#94a3b8', // spear tip
     },
     rows: [
-      '....KKKKKK......',
-      '..KKGGGGGGKK....',
-      '.KSSBBBBBBSSK...',
-      'KSSDBBTTBBSSSK..',
-      'KSSDBLBBBLDSSK..',
-      'KDDBBBBBBBBDDK..',
-      'KBBKGGTTGGKBBK..',
-      'KBTKGBTTBGKTBK..',
-      'KBBKGBLLBGKBBK..',
-      'KBBKBBBBBBKBBK..',
-      '.KKKBBBBBBKKK...',
-      '...KBBKKBBK.....',
-      '..KBBB..BBBK....',
-      '..KDDD..DDDK....',
-      '..KKKK..KKKK....',
+      '..KK....KK...K..',
+      '.KDSKKKKSDK.KMK.',
+      '.KDDDDDDDDK.KMK.',
+      '.KDDYDDYDDK..K..',
+      '..KDDBBDDK...K..',
+      '.KKDDYYDDKK..K..',
+      'KDDDGGGGDDDK.K..',
+      'KDSDGGYGGDSK.K..',
+      'KDDDGGGGDDDK.K..',
+      '.KKDGGGGDKK..K..',
+      '..KDDKKDDK...K..',
+      '..KDD..DDK......',
+      '..KKK..KKK......',
+      '................',
+      '................',
       '................',
     ],
   },
 
-  // 17 鹿鸣: 高耸金色分叉鹿角 + 翠绿灵袍 + 发光灵泉球
+  // 17 九色鹿: 高耸分叉金鹿角 + 圣洁白鹿身 + 蓝绿金九色仙光灵泉球!!
   luming: {
     width: 16,
     height: 16,
     palette: {
       K: '#090d16',
-      A: '#d97706', // golden-brown antlers
-      Y: '#fde68a', // antler tips
-      W: '#f8fafc', // white hair
-      P: '#ffedd5', // skin
-      C: '#67e8f9', // spirit water orb
-      G: '#22c55e', // emerald cloak
-      D: '#14532d', // deep green
-      L: '#bbf7d0', // spring glow
+      Y: '#fde047', // golden branching antlers
+      G: '#f59e0b', // amber antler base
+      W: '#f8fafc', // snow-white sacred deer
+      C: '#38bdf8', // nine-color cyan stripe
+      E: '#22c55e', // emerald glow
+      M: '#f472b6', // lotus pink accent
     },
     rows: [
       '.KYK......KYK...',
-      '..KAK.KK.KAK....',
-      '..KAAKWWKAAK....',
+      '..KGK.KK.KGK....',
+      '..KGGKWWKGGK....',
       '...KKWWWWKK.....',
-      '...KWPPPPWK..L..',
-      '...KWCPPCWK.KCK.',
-      '....KPPPPK.KCLCK',
-      '...KKGGGGKK.KCK.',
-      '..KGGWWWWGGKKL..',
-      '..KGGWLLWGGK....',
-      '..KDDGLLGDDK....',
-      '..KDDGGGGDDK....',
-      '..KDDDDDDDDK....',
-      '...KKD..DKK.....',
-      '....KK..KK......',
+      '...KWCKCWK...C..',
+      '...KWWWWWK..CEC.',
+      '...KKWMWKK..KCK.',
+      '..KWWCECWKK..C..',
+      '..KWWYMCWWK.....',
+      '..KWWECWWWK.....',
+      '..KWWWWWWWK.....',
+      '...KWWKWWK......',
+      '...KWW.WWK......',
+      '...KKK.KKK......',
+      '................',
       '................',
     ],
   },
 
-  // 18 风棘: 狂风刺猬绿发 + 灵巧战衣 + 双手展翼翡翠弯刃
+  // 18 敖丙: 冰蓝长发 + 弯白龙角 + 碧玉龙鳞甲 + 双持冰晶锤戟
   fengji: {
     width: 16,
     height: 16,
     palette: {
       K: '#090d16',
-      L: '#4ade80', // bright jade hair/blades
-      G: '#16a34a', // emerald
-      D: '#1f2937', // dark agile vest
-      P: '#fed7aa', // skin
-      E: '#0f172a', // eyes
-      W: '#ecfdf5', // blade gleam
+      W: '#f8fafc', // white dragon horns
+      C: '#38bdf8', // ice-blue hair & weapon
+      L: '#6ee7b7', // dragon scale jade
+      G: '#059669', // emerald armor
+      P: '#ffedd5', // skin
+      E: '#0369a1', // eyes
     },
     rows: [
-      '....K.KK.K......',
-      '...KLLGLLLK.....',
-      '...KGGGGGGK.....',
-      '....KPPPPK......',
-      '.KK.KEPPEK..KK..',
-      'KWLKKPPPPKKKLWK.',
-      'KGLKKDDDDKKKLGK.',
-      '.KKKDGLLGDKKKK..',
-      '...KDGLLGDK.....',
-      '...KDDDDDDK.....',
-      '...KGGKKGGK.....',
-      '..KDDK..KDDK....',
-      '..KGGK..KGGK....',
-      '..KKK....KKK....',
+      '..KK....KK......',
+      '.KWWKCCKWWK.....',
+      '..KKCCCCKK......',
+      '...KPPPPK.......',
+      '.KKKPEPEKKK.....',
+      'KCCKKPPKKCCK....',
+      'KCLKKGGKKLCK....',
+      '.KKKGLLGKKK.....',
+      '...KGLLGK.......',
+      '...KGGGGK.......',
+      '...KCCKKCCK.....',
+      '...KGG..GGK.....',
+      '...KKK..KKK.....',
+      '................',
       '................',
       '................',
     ],
   },
 
-  // 19 古树: 参天世界树长老 — 茂密翠绿金花树冠 + 智慧绿眸 + 盘根巨躯
+  // 19 东海龙王: 威严翡翠龙首+金龙角+飘逸金龙须 + 龙袍 + 手托发光定海龙珠!!
   gushu: {
     width: 16,
     height: 16,
     palette: {
       K: '#090d16',
-      G: '#10b981', // canopy emerald
-      D: '#065f46', // deep foliage
-      Y: '#fde047', // golden blossoms
-      L: '#6ee7b7', // glowing wise eyes
-      B: '#78350f', // gnarled bark
-      T: '#92400e', // bark ridge
-      C: '#451a03', // dark root
+      Y: '#fde047', // golden dragon horns & whiskers
+      G: '#10b981', // jade dragon face & scales
+      D: '#065f46', // deep royal dragon robe
+      C: '#38bdf8', // glowing Dragon Pearl
+      W: '#e0f2fe', // pearl gleam
+      R: '#f59e0b', // dragon robe gold
     },
     rows: [
-      '...KKKKKKK......',
-      '..KGGGYGGGGK....',
-      '.KGGDDGGGDGGK...',
-      'KGDGYGGGGGYDGK..',
-      'KDDGGGGGGGGDDK..',
-      '.KKBBTTTTBBKK...',
-      '..KBLBBBBBLBK...',
-      '.KBBTTBBBBTTBK..',
-      'KBBKBBTGGTBBKBK.',
-      'KBCKBBTGGTBBKCK.',
-      '.KKKBBBBBBBBKK..',
-      '..KBBCCBBCCBBK..',
-      '.KBBCC.BB.CCBBK.',
-      'KCCCC..CC..CCCCK',
-      '.KKKK..KK..KKKK.',
+      '..KYK..KYK......',
+      '...KGGGGK....C..',
+      '..KGYYYYGK..CWC.',
+      '.KYGGKGGGYK.KCK.',
+      'KY.KGGGGK.YK.C..',
+      '...KKRRKK...K...',
+      '..KDDYYDDKKK....',
+      '.KDDDRRRDDDK....',
+      '.KDGDYGYDGDK....',
+      '.KDDDRRRDDDK....',
+      '..KDDDDDDDK.....',
+      '..KDDYYDDDK.....',
+      '..KGG..GGK......',
+      '..KKK..KKK......',
+      '................',
       '................',
     ],
   },

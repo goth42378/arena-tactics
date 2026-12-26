@@ -18,10 +18,10 @@ export const AugmentModal: React.FC<AugmentModalProps> = ({ stage, choices, onCh
     <div className="modal-backdrop">
       <div className="modal-card" style={{ maxWidth: 820 }}>
         <div style={{ textAlign: 'center', marginBottom: 18 }}>
-          <span className="phase-badge">阶段 {stage}-1 · 遗迹强化符文</span>
-          <h2 style={{ margin: '8px 0 4px', color: 'var(--gold-bright)' }}>选择一枚强化符文</h2>
+          <span className="phase-badge">阶段 {stage}-1 · 天命神通</span>
+          <h2 style={{ margin: '8px 0 4px', color: 'var(--gold-bright)' }}>选择一项天命神通</h2>
           <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>
-            强化符文将在本局剩余回合中持续生效，请结合当前羁绊与经济节奏决策
+            天命神通将在本局剩余回合中持续生效，请结合当前仙魔羁绊与经济节奏决策
           </div>
         </div>
 

@@ -876,8 +876,8 @@ export const ArenaCanvas = forwardRef<ArenaCanvasHandle, ArenaCanvasProps>((prop
                 const lbl = ev.label ?? '';
                 const isLegend = actor.snap.cost >= 5 || actor.snap.star === 3;
 
-                // Clear semantic ability VFX archetype routing across all 40 champions & 3 constructs
-                if (cid === 'minghuang' || lbl.includes('亡魂')) {
+                // Clear semantic ability VFX archetype routing across all 40 Xiyou-Fengshen heroes & 3 constructs
+                if (cid === 'minghuang' || lbl.includes('生死簿') || lbl.includes('亡魂')) {
                   soundEngine.play('cast_dark', { intensity: 1.3 });
                   vfxRef.current.push({
                     kind: 'spell_dark',
@@ -891,7 +891,7 @@ export const ArenaCanvas = forwardRef<ArenaCanvasHandle, ArenaCanvasProps>((prop
                   });
                   spawnBurst(cx, cy, '#a855f7', 16, 125, 3.6);
                   shakeMagRef.current = Math.min(5.2, Math.max(shakeMagRef.current, 4.2));
-                } else if (cid === 'xingzhu' || lbl.includes('星落') || lbl.includes('星界')) {
+                } else if (cid === 'xingzhu' || lbl.includes('封神') || lbl.includes('星落') || lbl.includes('天劫')) {
                   soundEngine.play('cast_magic', { intensity: 1.3 });
                   vfxRef.current.push({
                     kind: 'spell_astral',
@@ -907,7 +907,7 @@ export const ArenaCanvas = forwardRef<ArenaCanvasHandle, ArenaCanvasProps>((prop
                   });
                   spawnBurst(cx, cy, '#7dd3fc', 16, 130, 3.4);
                   shakeMagRef.current = Math.min(5.2, Math.max(shakeMagRef.current, 3.8));
-                } else if (cid === 'zhanwang' || lbl.includes('战旗')) {
+                } else if (cid === 'zhanwang' || lbl.includes('大闹天宫') || lbl.includes('齐天')) {
                   soundEngine.play('cast_physical', { intensity: 1.3 });
                   vfxRef.current.push({
                     kind: 'spell_banner',
@@ -935,7 +935,7 @@ export const ArenaCanvas = forwardRef<ArenaCanvasHandle, ArenaCanvasProps>((prop
                   });
                   spawnBurst(cx, cy, '#c084fc', 12, 108, 3.0);
                   shakeMagRef.current = Math.min(4.5, Math.max(shakeMagRef.current, 2.8));
-                } else if (cid === 'chuanyun' || cid === 'liuguang' || lbl.includes('贯穿') || lbl.includes('光束')) {
+                } else if (cid === 'chuanyun' || cid === 'liuguang' || lbl.includes('天眼') || lbl.includes('仙光')) {
                   soundEngine.play(cid === 'chuanyun' ? 'cast_physical' : 'cast_magic', { intensity: 1.18 });
                   vfxRef.current.push({
                     kind: 'spell_beam',
@@ -997,7 +997,7 @@ export const ArenaCanvas = forwardRef<ArenaCanvasHandle, ArenaCanvasProps>((prop
                   });
                   spawnBurst(actor.x, actor.y, isGold ? '#fde047' : '#34d399', 10, 75, 2.8);
                 } else if (cid === 'gushu') {
-                  // 古树扎根: 缠绕藤蔓 + 群疗自然阵
+                  // 东海龙王呼风唤雨: 兴云降雨 + 群疗甘霖法阵
                   soundEngine.play('cast_support', { intensity: 1.2 });
                   vfxRef.current.push({
                     kind: 'spell_nature',
@@ -1082,7 +1082,7 @@ export const ArenaCanvas = forwardRef<ArenaCanvasHandle, ArenaCanvasProps>((prop
                   });
                   spawnBurst(cx, cy, '#a3e635', 10, 70, 2.8);
                 } else if (cid === 'dutu') {
-                  // 赌徒幸运三色飞牌 (Fate Cards Fan Archetype)
+                  // 赵公明定海三宝 (Fate Orbs/Coins Fan Archetype)
                   soundEngine.play('cast_magic', { intensity: 1.0 });
                   vfxRef.current.push({
                     kind: 'vfx_cards',
@@ -1875,7 +1875,7 @@ export const ArenaCanvas = forwardRef<ArenaCanvasHandle, ArenaCanvasProps>((prop
                 ctx.strokeRect(-r * 0.58, -r * 0.58, r * 1.16, r * 1.16);
                 ctx.restore();
               } else if (v.kind === 'spell_dark') {
-                // 冥皇亡魂降临: swirling dark-violet storm vortex + ghostly spikes
+                // 阎罗王生死簿: swirling dark-violet storm vortex + ghostly spikes
                 const r = (v.radius ?? 90) * (0.35 + prog * 0.75);
                 const rg = ctx.createRadialGradient(v.x0, v.y0, 4, v.x0, v.y0, r);
                 rg.addColorStop(0, 'rgba(192, 132, 252, 0.55)');
@@ -1905,7 +1905,7 @@ export const ArenaCanvas = forwardRef<ArenaCanvasHandle, ArenaCanvasProps>((prop
                   ctx.stroke();
                 }
               } else if (v.kind === 'spell_astral') {
-                // 星主星界重构: rotating 6-point golden-cyan constellation matrix + starlight beams
+                // 姜子牙封神敕令 / 昆仑星落天劫: rotating 6-point golden-cyan Bagua/constellation matrix
                 const r = (v.radius ?? 95) * (0.4 + prog * 0.68);
                 const rg = ctx.createRadialGradient(v.x0, v.y0, 4, v.x0, v.y0, r);
                 rg.addColorStop(0, 'rgba(253, 224, 71, 0.45)');
@@ -1938,7 +1938,7 @@ export const ArenaCanvas = forwardRef<ArenaCanvasHandle, ArenaCanvasProps>((prop
                 ctx.lineWidth = 2.2 * alpha;
                 ctx.stroke();
               } else if (v.kind === 'spell_banner') {
-                // 战王不屈战旗 / 铁血军团壁垒: fiery shockwave + golden pillar
+                // 孙悟空大闹天宫 / 牛魔王平天怒吼: fiery shockwave + golden JinGuBang light pillar
                 const r = (v.radius ?? 85) * (0.3 + prog * 0.8);
                 const rg = ctx.createRadialGradient(v.x0, v.y0, 4, v.x0, v.y0, r);
                 rg.addColorStop(0, 'rgba(253, 224, 71, 0.5)');
@@ -1959,7 +1959,7 @@ export const ArenaCanvas = forwardRef<ArenaCanvasHandle, ArenaCanvasProps>((prop
                 ctx.fillStyle = v.secondaryColor ?? '#fde047';
                 ctx.fillRect(v.x0 - beamW / 2, v.y0 - 110 * (1 - prog * 0.3), beamW, 110 * (1 - prog * 0.3));
               } else if (v.kind === 'spell_moon') {
-                // 月蚀月落: indigo crescent drop + silence pulse rings
+                // 嫦娥广寒月落: indigo crescent drop + silence pulse rings
                 const r = (v.radius ?? 85) * (0.4 + prog * 0.65);
                 ctx.strokeStyle = v.secondaryColor ?? '#e879f9';
                 ctx.lineWidth = 3.5 * alpha;
@@ -1976,7 +1976,7 @@ export const ArenaCanvas = forwardRef<ArenaCanvasHandle, ArenaCanvasProps>((prop
                 ctx.lineCap = 'round';
                 ctx.stroke();
               } else if (v.kind === 'spell_beam' && v.x1 !== undefined && v.y1 !== undefined) {
-                // 穿云贯穿箭 / 流光折射光束: full-length piercing energy beam
+                // 二郎神天眼贯云 / 太乙仙光折射: full-length piercing divine beam
                 const dx = v.x1 - v.x0;
                 const dy = v.y1 - v.y0;
                 const len = Math.max(1, Math.hypot(dx, dy));
@@ -1996,7 +1996,7 @@ export const ArenaCanvas = forwardRef<ArenaCanvasHandle, ArenaCanvasProps>((prop
                 ctx.lineTo(ex, ey);
                 ctx.stroke();
               } else if (v.kind === 'spell_shadow' && v.x1 !== undefined && v.y1 !== undefined) {
-                // 夜枭猎杀时刻: shadow dash line + X execute slash
+                // 金翅大鹏抟风斩杀: golden-violet dash line + X execute slash
                 ctx.strokeStyle = v.color;
                 ctx.lineWidth = 3 * alpha;
                 ctx.setLineDash([6, 4]);
@@ -2016,7 +2016,7 @@ export const ArenaCanvas = forwardRef<ArenaCanvasHandle, ArenaCanvasProps>((prop
                 ctx.lineTo(v.x1 - xr, v.y1 + xr);
                 ctx.stroke();
               } else if (v.kind === 'spell_nature') {
-                // 古树扎根 / 炼金师黄金药剂: blooming dual rune rings
+                // 东海龙王呼风唤雨 / 太上老君九转金丹: blooming dual rune rings
                 const r = (v.radius ?? 75) * (0.35 + prog * 0.72);
                 ctx.fillStyle = v.color === '#facc15' ? 'rgba(250, 204, 21, 0.18)' : 'rgba(16, 185, 129, 0.20)';
                 ctx.beginPath();
@@ -2031,7 +2031,7 @@ export const ArenaCanvas = forwardRef<ArenaCanvasHandle, ArenaCanvasProps>((prop
                 ctx.arc(v.x0, v.y0, r * 0.65, 0, Math.PI * 2);
                 ctx.stroke();
               } else if (v.kind === 'spell_mech') {
-                // 天工机械超载 / 磁核牵引: electric cyan EMP shockwave + lightning bolts
+                // 鲁班鬼斧超载 / 金角紫金吸纳: electric cyan EMP shockwave + lightning bolts
                 const r = (v.radius ?? 75) * (0.35 + prog * 0.72);
                 ctx.strokeStyle = v.secondaryColor ?? '#38bdf8';
                 ctx.lineWidth = 3.2 * alpha;
