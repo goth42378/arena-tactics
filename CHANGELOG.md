@@ -2,6 +2,9 @@
 
 ## [0.3.1] - 2026-12-26 (`main`, rules `s1-xiyou-v0.3.1`)
 ### Bug Fixes & Data-Driven Balance Pass (Verified via 500-Game Paired-Seed SSH Audit)
+- **56 Hand-Crafted 16×16 Pixel-Art Item Icons (`apps/client/src/art/itemSprites*.ts`, `apps/client/src/ui/ItemIcon.tsx`)**:
+  - Replaced all text-only item chips and solid color dots across the entire client with 56 100% unique 16×16 pixel-art item icons (8 components: 玄铁/仙羽/灵珠/玉露/金甲/仙绫/蟠桃/妖爪; 36 sacred artifacts: 定海神针/风火轮/太极图/打神鞭/三尖两刃刀/混天绫/九齿钉耙/诛仙剑/芭蕉扇/玲珑宝塔/玉净瓶/东皇混沌钟/乾坤圈/杏黄旗/金刚袈裟/开山巨斧/九千年蟠桃/七十二变宝匣等; 10 faction/class emblems; 2 consumables: 解宝符/炼宝炉).
+  - Rendered crisp pixel item icons directly on the 8×7 hex Arena canvas beneath every hero (`ArenaCanvas.tsx`), pure icon inventory tray with corner combine-result preview icons & drag ghost (`GameView.tsx`), visual 8×8 icon recipe matrix (`CodexModal.tsx`), item tooltips & unit inspectors with visual 2-component recipe icons (`FloatingTooltip.tsx`, `UnitInspectorCard.tsx`), AI spectator bottom dock (`SpectatorBottomDock.tsx`), auction lot cards (`AuctionModal.tsx`), and 5-column pure-icon sandbox picker (`SandboxView.tsx`).
 - **Fixed 2 Hidden Combat Engine Exploits Discovered by V0.3.0 Balance Audit**:
   - **`开山巨斧` (`breaker_flail`) infinite stacking bug**: Changed shield-break damage amp from additive `addTimedBuff` (which stacked infinitely on multi-hit / AoE vs shielded targets) to refreshing non-stacking `setOrRefreshTimedBuff('breaker_amp', 0.18, 3, nowSec)`.
   - **`济世` (`priest`) double-dipping shield bug**: Removed duplicate `(1 + this.healShieldAmp)` scaling and duplicate `shieldingDone` accounting inside `CombatUnit.addShield()` so `shieldUnit()` applies `healShieldAmp` strictly once. Also converted `人参灵果` (`sanctuary_relic`) team DR to non-stacking refresh.
