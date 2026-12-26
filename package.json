@@ -1,9 +1,9 @@
 {
   "name": "arena-tactics",
-  "version": "0.1.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
-  "description": "《弈境：诸王纷争》(Project Arena) — 原创八人单机自走棋与 AI 竞技场",
+  "description": "《弈境：封神西游》(Project Arena) — 原创八人单机自走棋与 AI 竞技场",
   "workspaces": [
     "packages/*",
     "apps/*"
@@ -16,7 +16,8 @@
     "test:watch": "vitest",
     "typecheck": "tsc -p tsconfig.base.json --noEmit",
     "sim": "tsx apps/simulator/src/cli.ts",
-    "tournament": "tsx apps/tournament/src/cli.ts"
+    "tournament": "tsx apps/tournament/src/cli.ts",
+    "audit:balance": "tsx apps/tournament/src/balanceAudit.ts"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",
