@@ -134,13 +134,19 @@ export class CombatUnit {
   pathBlockedStreakSec: number = 0;
 
   // Stats & melee diagnostics (Section 16.6)
+  ownerUid?: string;
   damageDealt: number = 0;
+  effectiveDamageDealt: number = 0;
   physicalDamage: number = 0;
   magicDamage: number = 0;
   trueDamage: number = 0;
+  attackDamage: number = 0;
+  abilityDamage: number = 0;
   damageTaken: number = 0;
+  effectiveDamageTaken: number = 0;
   healingDone: number = 0;
   shieldingDone: number = 0;
+  ccDurationSec: number = 0;
   attackCount: number = 0;
   castCount: number = 0;
   kills: number = 0;
@@ -215,6 +221,7 @@ export class CombatUnit {
   }
 
   hasTrait(traitId: string): boolean {
+    if (this.isSummon) return false;
     return this.faction === traitId || this.classes.includes(traitId as ClassId) || this.extraTraits.has(traitId);
   }
 
@@ -278,6 +285,33 @@ export class CombatUnit {
     return s;
   }
 
+  clearStatusForRevive(): void {
+    this.shields = [];
+    this.dots = [];
+    this.timedBuffs = [];
+    this.stunUntil = 0;
+    this.silenceUntil = 0;
+    this.disarmUntil = 0;
+    this.untargetableUntil = 0;
+    this.invulnUntil = 0;
+    this.manaLockUntil = 0;
+    this.grievousUntil = 0;
+    this.grievousPct = 0;
+    this.sunderUntil = 0;
+    this.sunderPct = 0;
+    this.shredUntil = 0;
+    this.shredPct = 0;
+    this.weakenUntil = 0;
+    this.weakenPct = 0;
+    this.dodgeUntil = 0;
+    this.dodgePct = 0;
+    this.tauntTargetUid = null;
+    this.tauntUntil = 0;
+    this.attackWindupRemaining = 0;
+    this.pendingAttackTargetUid = null;
+    this.targetUid = null;
+  }
+
   getEffectiveAd(nowSec: number): number {
     const mult = 1 + this.sumTimedBuff('ad_pct', nowSec);
     const flat = this.bonusAd + this.sumTimedBuff('ad_flat', nowSec) + this.titanStacks * 2;
@@ -296,19 +330,22 @@ export class CombatUnit {
     let add =
       this.bonusAs +
       this.sumTimedBuff('as_pct', nowSec) +
+      this.sumTimedBuff('cleaver_as', nowSec) +
+      this.sumTimedBuff('shadowblade_as', nowSec) +
+      this.sumTimedBuff('nightpact_as', nowSec) +
       this.crimsonStacks * 0.02 +
       this.chronoAsStacks * 0.05 +
       this.lethalTempoStacks * 0.025;
     if (this.championId === 'zhanwang') {
       const missingSteps = Math.floor(((1 - this.hp / Math.max(1, this.maxHp)) * 100) / 10);
-      add += missingSteps * 0.06;
+      add += missingSteps * 0.05;
     }
     const slow = this.sumTimedBuff('as_slow', nowSec);
     return Math.max(0.2, Math.min(5.0, this.baseAs * Math.max(0.25, 1 + add - slow)));
   }
 
   getEffectiveMoveSpeed(nowSec: number): number {
-    return Math.max(0.5, this.moveSpeed * (1 + this.sumTimedBuff('ms_pct', nowSec)));
+    return Math.max(0.5, this.moveSpeed * (1 + this.sumTimedBuff('ms_pct', nowSec) + this.sumTimedBuff('cleaver_ms', nowSec)));
   }
 
   getEffectiveArmor(nowSec: number, attackersTargetingSelf: number): number {
@@ -358,12 +395,18 @@ export class CombatUnit {
       items: [...this.items],
       survived: this.alive && !this.reviving,
       damageDealt: Math.round(this.damageDealt),
+      effectiveDamageDealt: Math.round(this.effectiveDamageDealt),
       physicalDamage: Math.round(this.physicalDamage),
       magicDamage: Math.round(this.magicDamage),
       trueDamage: Math.round(this.trueDamage),
+      attackDamage: Math.round(this.attackDamage),
+      abilityDamage: Math.round(this.abilityDamage),
       damageTaken: Math.round(this.damageTaken),
+      effectiveDamageTaken: Math.round(this.effectiveDamageTaken),
       healingDone: Math.round(this.healingDone),
       shieldingDone: Math.round(this.shieldingDone),
+      ccDurationSec: Number(this.ccDurationSec.toFixed(2)),
+      ownerUid: this.ownerUid,
       attackCount: this.attackCount,
       castCount: this.castCount,
       kills: this.kills,

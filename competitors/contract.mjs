@@ -51,3 +51,45 @@ export function checkBot(bot){
       throw Error('ArenaBot v1: expected synchronous '+key)
   }
 }
+
+// Single authoritative ArenaBot v1 action schema & sanitizer shared by judge.mjs and balanceAudit.ts.
+// Rebuilds typed actions cleanly; never echoes arbitrary entrant fields into MatchEngine.
+export const ACTION_SCHEMA={
+  BUY_SHOP:'slotIndex',REFRESH_SHOP:'',TOGGLE_LOCK_SHOP:'',BUY_XP:'',
+  SELL_UNIT:'instanceId',MOVE_TO_BOARD:'instanceId row col',MOVE_TO_BENCH:'instanceId benchSlot',
+  SWAP_UNITS:'instanceIdA instanceIdB',EQUIP_ITEM:'itemIndex targetInstanceId',
+  COMBINE_ITEMS:'itemIndexA itemIndexB',USE_CONSUMABLE:'itemIndex targetInstanceId',
+  SET_CONSTRUCT:'constructType row col',REDEEM_MERCHANT:'tier choiceId'
+}
+
+export function cleanAction(a){
+  if(typeof a?.type!=='string'||!Object.hasOwn(ACTION_SCHEMA,a.type))return null
+  const out={type:a.type}
+  for(const k of ACTION_SCHEMA[a.type].split(' ').filter(Boolean)){
+    const v=a[k]
+    if(v===undefined && ['benchSlot','choiceId'].includes(k))continue
+    if(k==='constructType'){
+      if(!['heavy_bastion','auto_turret','energy_nexus'].includes(v))return null
+    } else if(/id/i.test(k)){
+      if(typeof v!=='string'||v.length>160)return null
+    } else if(!Number.isSafeInteger(v)||v<0||v>1000)return null
+    out[k]=v
+  }
+  return out
+}
+
+export function validateAugmentReply(obs,msg){
+  const id=msg?.augmentId
+  if(typeof id!=='string'||!obs?.self?.pendingAugmentChoices?.includes(id))return null
+  return {type:'CHOOSE_AUGMENT',augmentId:id}
+}
+
+export function validateAuctionBidReply(obs,playerId,msg){
+  const lotIndex=msg?.lotIndex
+  const amount=msg?.amount
+  const lotsLen=obs?.auctionLots?.length??0
+  const maxSpend=(obs?.self?.gold??0)+(obs?.auctionVouchers?.[playerId]??0)
+  const validLot=lotIndex===null||(Number.isSafeInteger(lotIndex)&&lotIndex>=0&&lotIndex<lotsLen)
+  if(!validLot||!Number.isSafeInteger(amount)||amount<0||amount>maxSpend)return null
+  return {type:'SUBMIT_AUCTION_BID',lotIndex,amount}
+}

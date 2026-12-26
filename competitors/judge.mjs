@@ -1,4 +1,4 @@
-import {viewV1} from './contract.mjs'
+import {viewV1,cleanAction,validateAugmentReply,validateAuctionBidReply} from './contract.mjs'
 // Trusted referee. Never load entrants here. Only vetted built-in bots run in-process.
 import {randomInt} from 'node:crypto'
 import {spawn} from 'node:child_process'
@@ -44,46 +44,20 @@ export function channel(child) {
   }
 }
 
-// Rebuild typed actions. Never echo arbitrary entrant fields into the engine.
-const schema={
-  BUY_SHOP:'slotIndex',REFRESH_SHOP:'',TOGGLE_LOCK_SHOP:'',BUY_XP:'',
-  SELL_UNIT:'instanceId',MOVE_TO_BOARD:'instanceId row col',MOVE_TO_BENCH:'instanceId benchSlot',
-  SWAP_UNITS:'instanceIdA instanceIdB',EQUIP_ITEM:'itemIndex targetInstanceId',
-  COMBINE_ITEMS:'itemIndexA itemIndexB',USE_CONSUMABLE:'itemIndex targetInstanceId',
-  SET_CONSTRUCT:'constructType row col',REDEEM_MERCHANT:'tier choiceId'
-}
-function clean(a){
-  if(typeof a?.type!=='string'||!Object.hasOwn(schema,a.type))return null
-  const out={type:a.type}
-  for(const k of schema[a.type].split(' ').filter(Boolean)){
-    const v=a[k]
-    if(v===undefined && ['benchSlot','choiceId'].includes(k))continue
-    if(k==='constructType'){
-      if(!['heavy_bastion','auto_turret','energy_nexus'].includes(v))return null
-    } else if(/id/i.test(k)){
-      if(typeof v!=='string'||v.length>160)return null
-    } else if(!Number.isSafeInteger(v)||v<0||v>1000)return null
-    out[k]=v
-  }
-  return out
-}
-
 async function turn(engine,id,peer,random){
   let obs=viewV1(engine.getObservation(id))
   const apply=a=>engine.applyAction(id,a).ok
   let left=48, rejected=0, msg=await peer.ask({obs,left,random})
   if(obs.phase==='augment_select'){
-    if(!obs.self.pendingAugmentChoices.includes(msg.augmentId) ||
-      !apply({type:'CHOOSE_AUGMENT',augmentId:msg.augmentId}))throw Error('Invalid augment')
+    const act=validateAugmentReply(obs,msg)
+    if(!act || !apply(act))throw Error('Invalid augment')
   } else if(obs.phase==='auction'){
-    const {lotIndex,amount}=msg
-    if(!(lotIndex===null||Number.isSafeInteger(lotIndex)&&lotIndex>=0&&lotIndex<obs.auctionLots.length)
-      || !Number.isSafeInteger(amount)||amount<0||amount>obs.self.gold+(obs.auctionVouchers?.[id]??0)
-      || !apply({type:'SUBMIT_AUCTION_BID',lotIndex,amount}))throw Error('Invalid bid')
+    const act=validateAuctionBidReply(obs,id,msg)
+    if(!act || !apply(act))throw Error('Invalid bid')
   } else {
     while(msg.done!==true){
       if(!left)throw Error('Action limit exceeded')
-      const a=clean(msg.action)
+      const a=cleanAction(msg.action)
       const ok=!!a && apply(a)
       if(!ok)rejected++
       msg=await peer.ask({obs:viewV1(engine.getObservation(id)),ok,left:--left})

@@ -328,12 +328,18 @@ export interface UnitCombatStats {
   items: string[];
   survived: boolean;
   damageDealt: number;
+  effectiveDamageDealt?: number;
   physicalDamage: number;
   magicDamage: number;
   trueDamage: number;
+  attackDamage?: number;
+  abilityDamage?: number;
   damageTaken: number;
+  effectiveDamageTaken?: number;
   healingDone: number;
   shieldingDone: number;
+  ccDurationSec?: number;
+  ownerUid?: string;
   attackCount: number;
   castCount: number;
   kills: number;

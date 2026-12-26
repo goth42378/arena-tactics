@@ -10,7 +10,20 @@ import {
   isConsumable,
 } from '@arena/content';
 import { computeBoardTraits, simulateCombat } from '@arena/combat-engine';
-import type { BotActionRunner } from '@arena/ai-sdk';
+import {
+  BotActionRunner,
+  canBuyShopSlot,
+  canBuyXp,
+  canEquipItem,
+  canMoveToBench,
+  canMoveToBoard,
+  canRefreshShop,
+  canSellUnit,
+  canSwapUnits,
+  canUseConsumable,
+  findFreeBenchSlotFromObs,
+  wouldStarUp,
+} from '@arena/ai-sdk';
 
 export interface BotStyleProfile {
   /** Target gold floor before rolling/leveling aggressively (typically 30..60). */
@@ -74,8 +87,8 @@ export function scoreBoard(
       carryCount++;
     }
 
-    if (augments.includes('aug_low_cost_miracle') && def.cost <= 2 && u.star === 3) {
-      unitScore *= 1.35;
+    if (augments.includes('aug_low_cost_miracle') && def.cost <= 3 && u.star === 3) {
+      unitScore *= 1.4;
     }
     score += unitScore;
   }
@@ -121,8 +134,8 @@ export function scoreShopCandidate(
   let score = def.cost * 3.5;
 
   // Massive priority for completing a 2★ or 3★ upgrade!
-  if (copies1 === 2 && copies2 === 2) score += 110; // Instant 3★!!
-  else if (copies1 === 2) score += 52 + def.cost * 5; // Instant 2★!
+  if (copies1 >= 2 && copies2 >= 2) score += 110; // Instant 3★!!
+  else if (copies1 >= 2) score += 52 + def.cost * 5; // Instant 2★!
   else if (copies1 === 1) score += 16 + (def.cost <= 2 ? profile.lowCostThreeStarBias * 22 : 5);
   else if (copies2 >= 1 && def.cost <= 2) score += 14 + profile.lowCostThreeStarBias * 34;
   else if (copies2 >= 1 && def.cost >= 3) score += 10 + profile.highCostBias * 14;
@@ -161,19 +174,26 @@ export function scoreShopCandidate(
   return score;
 }
 
+/**
+ * Compute optimal lineup & execute ONLY verified legal board/bench transitions:
+ *  - Step A: SWAP_UNITS directly pairs unwanted board units with desired bench units
+ *            (works seamlessly even when BOTH board and bench are 100% full!).
+ *  - Step B: MOVE_TO_BOARD deploys remaining desired bench units ONLY while board.length < level.
+ *  - Step C: Reposition on-board units to desired tactical hexes via legal on-board MOVE_TO_BOARD
+ *            (without ever causing circular swaps or exceeding action budget).
+ */
 export function selectOptimalBoardAndPositions(
   runner: BotActionRunner,
   profile: BotStyleProfile
 ): void {
-  const obs = runner.getObservation();
-  const level = obs.self.level;
-  const allUnits = [...obs.self.board, ...obs.self.bench];
+  const initialObs = runner.getObservation();
+  if (initialObs.phase !== 'planning') return;
+  const level = initialObs.self.level;
+  const allUnits = [...initialObs.self.board, ...initialObs.self.bench];
   if (allUnits.length === 0) return;
 
-  // Greedy + 1-swap optimization to pick the strongest `min(level, allUnits.length)` board
   const targetSize = Math.min(level, allUnits.length);
 
-  // Start with current board (trimmed if somehow > targetSize) or highest individual scorers
   const byIndividual = [...allUnits].sort((a, b) => {
     const da = CHAMPION_BY_ID[a.championId];
     const db = CHAMPION_BY_ID[b.championId];
@@ -183,14 +203,13 @@ export function selectOptimalBoardAndPositions(
   });
 
   let bestTeam = byIndividual.slice(0, targetSize);
-  let bestScore = scoreBoard(bestTeam, obs.self.augments, profile);
+  let bestScore = scoreBoard(bestTeam, initialObs.self.augments, profile);
 
-  // Also test starting from current board filled with best bench units
-  if (obs.self.board.length > 0 && obs.self.board.length <= targetSize) {
-    const curIds = new Set(obs.self.board.map((u) => u.instanceId));
-    const fill = byIndividual.filter((u) => !curIds.has(u.instanceId)).slice(0, targetSize - obs.self.board.length);
-    const curCandidate = [...obs.self.board, ...fill];
-    const curScore = scoreBoard(curCandidate, obs.self.augments, profile);
+  if (initialObs.self.board.length > 0 && initialObs.self.board.length <= targetSize) {
+    const curIds = new Set(initialObs.self.board.map((u) => u.instanceId));
+    const fill = byIndividual.filter((u) => !curIds.has(u.instanceId)).slice(0, targetSize - initialObs.self.board.length);
+    const curCandidate = [...initialObs.self.board, ...fill];
+    const curScore = scoreBoard(curCandidate, initialObs.self.augments, profile);
     if (curScore > bestScore) {
       bestTeam = curCandidate;
       bestScore = curScore;
@@ -209,7 +228,7 @@ export function selectOptimalBoardAndPositions(
       for (const cand of benched) {
         const trial = bestTeam.slice();
         trial[bi] = cand;
-        const sc = scoreBoard(trial, obs.self.augments, profile);
+        const sc = scoreBoard(trial, initialObs.self.augments, profile);
         if (sc > bestScore + 0.5) {
           chosenIds.delete(bestTeam[bi].instanceId);
           chosenIds.add(cand.instanceId);
@@ -224,8 +243,8 @@ export function selectOptimalBoardAndPositions(
   }
 
   // Optional Tactician micro-rollout against strongest alive opponent's public board when comparing top swap!
-  if (profile.useCombatRolloutScouting && obs.stage >= 3 && obs.self.bench.length > 0) {
-    const strongOpp = obs.opponents
+  if (profile.useCombatRolloutScouting && initialObs.stage >= 3 && initialObs.self.bench.length > 0) {
+    const strongOpp = initialObs.opponents
       .filter((o) => o.alive && o.board.length > 0)
       .sort((a, b) => b.hp - a.hp)[0];
     if (strongOpp) {
@@ -243,11 +262,11 @@ export function selectOptimalBoardAndPositions(
           0
         );
         const evalTeam = (team: UnitInstance[]) => {
-          const positioned = assignRolesToHexes(team, obs);
+          const positioned = assignRolesToHexes(team, initialObs);
           const r = simulateCombat(
-            { playerId: obs.self.playerId, playerHp: obs.self.hp, units: positioned, augments: obs.self.augments, constructChoice: obs.self.constructChoice },
+            { playerId: initialObs.self.playerId, playerHp: initialObs.self.hp, units: positioned, augments: initialObs.self.augments, constructChoice: initialObs.self.constructChoice },
             { playerId: strongOpp.playerId, playerHp: strongOpp.hp, units: strongOpp.board, augments: strongOpp.augments, constructChoice: strongOpp.constructChoice },
-            { seed: obs.roundIndex * 131 + obs.self.seatIndex * 17, stage: obs.stage, recordEvents: false }
+            { seed: initialObs.roundIndex * 131 + initialObs.self.seatIndex * 17, stage: initialObs.stage, recordEvents: false }
           );
           return (r.winner === 0 ? 100 : 0) + r.survivingTeam0 * 15 - r.survivingTeam1 * 15;
         };
@@ -264,27 +283,80 @@ export function selectOptimalBoardAndPositions(
     }
   }
 
-  // Compute desired coordinates for `bestTeam`
-  const desiredCoords = assignRolesToHexes(bestTeam, obs);
+  const desiredCoords = assignRolesToHexes(bestTeam, initialObs);
   const wantOnBoard = new Set(desiredCoords.map((u) => u.instanceId));
 
-  // Step 1: Move unwanted board units to bench first (freeing board slots)
-  let curObs = runner.getObservation();
-  for (const bu of curObs.self.board) {
-    if (!wantOnBoard.has(bu.instanceId) && runner.actionsRemaining() > 2) {
-      runner.act({ type: 'MOVE_TO_BENCH', instanceId: bu.instanceId });
-    }
+  // Phase A: Directly SWAP unwanted board units with desired bench units!
+  // Legal even when BOTH board (level/level) and bench (10/10) are completely full.
+  for (let guard = 0; guard < 12 && runner.actionsRemaining() > 1; guard++) {
+    const curObs = runner.getObservation();
+    const unwantedOnBoard = curObs.self.board.find((u) => !wantOnBoard.has(u.instanceId));
+    const wantedOnBench = curObs.self.bench.find((u) => wantOnBoard.has(u.instanceId));
+    if (!unwantedOnBoard || !wantedOnBench) break;
+    if (!canSwapUnits(curObs, unwantedOnBoard.instanceId, wantedOnBench.instanceId).ok) break;
+    const res = runner.act({
+      type: 'SWAP_UNITS',
+      instanceIdA: unwantedOnBoard.instanceId,
+      instanceIdB: wantedOnBench.instanceId,
+    });
+    if (!res.ok) break;
   }
 
-  // Step 2: Place / reposition desired units on board
+  // Phase B: Deploy remaining wanted bench units into open board slots while board.length < level
+  for (let guard = 0; guard < 12 && runner.actionsRemaining() > 1; guard++) {
+    const curObs = runner.getObservation();
+    if (curObs.self.board.length >= curObs.self.level) break;
+    const nextBenchTarget = desiredCoords.find((t) => curObs.self.bench.some((b) => b.instanceId === t.instanceId));
+    if (!nextBenchTarget) break;
+
+    // Pick desired hex if unoccupied, otherwise first free hex on player board (never accidentally swap out a desired board unit!)
+    let destRow = nextBenchTarget.row;
+    let destCol = nextBenchTarget.col;
+    if (curObs.self.board.some((b) => b.row === destRow && b.col === destCol)) {
+      let found = false;
+      for (let r = 0; r < SEASON1_RULES.board.playerRows && !found; r++) {
+        for (let c = 0; c < SEASON1_RULES.board.cols && !found; c++) {
+          if (!curObs.self.board.some((b) => b.row === r && b.col === c)) {
+            destRow = r;
+            destCol = c;
+            found = true;
+          }
+        }
+      }
+      if (!found) break;
+    }
+
+    if (!canMoveToBoard(curObs, nextBenchTarget.instanceId, destRow, destCol).ok) break;
+    const res = runner.act({
+      type: 'MOVE_TO_BOARD',
+      instanceId: nextBenchTarget.instanceId,
+      row: destRow,
+      col: destCol,
+    });
+    if (!res.ok) break;
+  }
+
+  // Phase C: Only bench excess units if board somehow exceeds targetSize AND bench has free space
+  for (let guard = 0; guard < 4 && runner.actionsRemaining() > 1; guard++) {
+    const curObs = runner.getObservation();
+    if (curObs.self.board.length <= targetSize) break;
+    const unwanted = curObs.self.board.find((u) => !wantOnBoard.has(u.instanceId));
+    if (!unwanted || !canMoveToBench(curObs, unwanted.instanceId).ok) break;
+    const res = runner.act({ type: 'MOVE_TO_BENCH', instanceId: unwanted.instanceId });
+    if (!res.ok) break;
+  }
+
+  // Phase D: Reposition on-board units cleanly to their tactical hexes (max 1 move per desired unit, zero cycles)
   for (const target of desiredCoords) {
     if (runner.actionsRemaining() <= 1) break;
-    curObs = runner.getObservation();
+    const curObs = runner.getObservation();
     const existing = curObs.self.board.find((u) => u.instanceId === target.instanceId);
-    if (existing && existing.row === target.row && existing.col === target.col) continue;
+    if (!existing) continue;
+    if (existing.row === target.row && existing.col === target.col) continue;
+    if (!canMoveToBoard(curObs, existing.instanceId, target.row, target.col).ok) continue;
     runner.act({
       type: 'MOVE_TO_BOARD',
-      instanceId: target.instanceId,
+      instanceId: existing.instanceId,
       row: target.row,
       col: target.col,
     });
@@ -315,12 +387,10 @@ export function assignRolesToHexes(team: readonly UnitInstance[], obs: PlayerObs
     return { row: 0, col: 0 };
   };
 
-  // Scout whether enemies run Shadowblade assassins -> protect main carry with corner bait!
   const enemyHasAssassins = obs.opponents.some(
     (o) => o.alive && (o.activeTraits.shadowblade ?? 0) >= 2
   );
 
-  // Order units: tanks -> melee_fighters -> assassins -> ranged_carry/caster -> support
   const roleOrder: Record<string, number> = {
     tank: 0,
     melee_fighter: 1,
@@ -354,7 +424,6 @@ export function assignRolesToHexes(team: readonly UnitInstance[], obs: PlayerObs
     } else if (role === 'support') {
       pos = pickSlot(enemyHasAssassins ? [3, 2, 1, 0] : [2, 3, 1, 0], enemyHasAssassins ? [6, 0, 5, 1, 3, 2, 4] : centerCols);
     } else {
-      // Carry / caster: hide slightly inside if assassins present, else backline corners
       pos = pickSlot([3, 2, 1, 0], enemyHasAssassins ? [1, 5, 2, 4, 3, 0, 6] : carrySideCols);
     }
     return { ...u, location: 'board', row: pos.row, col: pos.col, benchSlot: -1 };
@@ -364,7 +433,7 @@ export function assignRolesToHexes(team: readonly UnitInstance[], obs: PlayerObs
 function itemRoleFitScore(itemId: string, unit: UnitInstance): number {
   const it = ITEM_BY_ID[itemId];
   const champ = CHAMPION_BY_ID[unit.championId];
-  if (!it || !champ) return 0;
+  if (!it || !champ) return -1000;
 
   let score = unit.star * 4 + champ.cost * 2.2;
   if (it.grantsTrait) {
@@ -372,6 +441,7 @@ function itemRoleFitScore(itemId: string, unit: UnitInstance): number {
     if (unit.items.includes(itemId)) return -1000;
     return score + 18;
   }
+  if (it.stackRule === 'unique_per_unit' && unit.items.includes(itemId)) return -1000;
 
   const isTank = champ.role === 'tank';
   const isMelee = champ.role === 'melee_fighter' || champ.role === 'assassin';
@@ -384,7 +454,6 @@ function itemRoleFitScore(itemId: string, unit: UnitInstance): number {
   if ((it.stats.ad || it.stats.as || it.stats.critChance) && isAdCarry) score += 14;
   if (it.stats.omnivamp && isMelee) score += 10;
 
-  // Prefer stacking up to 3 items on main carry/tank rather than spreading thinly
   if (unit.items.length === 1 || unit.items.length === 2) score += 5;
   return score;
 }
@@ -395,34 +464,44 @@ export function equipItemsSmart(runner: BotActionRunner, profile: BotStyleProfil
 
   // Use item_remover if a weak 1★ low-cost holds >=2 crafted items while a 2★+ 4-5 cost carry has <2 items
   const removerIdx = obs.self.itemsInventory.indexOf('item_remover');
-  if (removerIdx >= 0 && obs.stage >= 4) {
+  if (removerIdx >= 0 && obs.stage >= 4 && runner.actionsRemaining() > 3) {
     const weakHolder = obs.self.board.find(
       (u) => u.star === 1 && (CHAMPION_BY_ID[u.championId]?.cost ?? 1) <= 2 && u.items.filter((id) => ITEM_BY_ID[id]?.kind === 'crafted').length >= 2
     );
     const strongEmpty = obs.self.board.find(
       (u) => u.star >= 2 && (CHAMPION_BY_ID[u.championId]?.cost ?? 1) >= 4 && u.items.length <= 1
     );
-    if (weakHolder && strongEmpty && runner.actionsRemaining() > 3) {
+    if (weakHolder && strongEmpty && canUseConsumable(obs, removerIdx, weakHolder.instanceId).ok) {
       runner.act({ type: 'USE_CONSUMABLE', itemIndex: removerIdx, targetInstanceId: weakHolder.instanceId });
       obs = runner.getObservation();
     }
   }
 
-  // Pass 1: Equip completed crafted items & emblems immediately
-  for (let guard = 0; guard < 8 && runner.actionsRemaining() > 2; guard++) {
+  // Pass 1: Equip completed crafted items & emblems immediately (strictly legality-checked!)
+  const unplaceableItemIds = new Set<string>();
+  for (let guard = 0; guard < 10 && runner.actionsRemaining() > 2; guard++) {
     obs = runner.getObservation();
     const idx = obs.self.itemsInventory.findIndex((id) => {
+      if (unplaceableItemIds.has(id)) return false;
       const k = ITEM_BY_ID[id]?.kind;
       return k === 'crafted' || k === 'emblem';
     });
     if (idx === -1) break;
     const itemId = obs.self.itemsInventory[idx];
-    const eligible = obs.self.board.filter((u) => u.items.length < 3);
-    if (eligible.length === 0) break;
+    const eligible = obs.self.board.filter((u) => canEquipItem(obs, idx, u.instanceId).ok);
+    if (eligible.length === 0) {
+      unplaceableItemIds.add(itemId);
+      continue;
+    }
     eligible.sort((a, b) => itemRoleFitScore(itemId, b) - itemRoleFitScore(itemId, a));
-    if (itemRoleFitScore(itemId, eligible[0]) < -500) break;
+    if (itemRoleFitScore(itemId, eligible[0]) < -500) {
+      unplaceableItemIds.add(itemId);
+      continue;
+    }
     const r = runner.act({ type: 'EQUIP_ITEM', itemIndex: idx, targetInstanceId: eligible[0].instanceId });
-    if (!r.ok) break;
+    if (!r.ok) {
+      unplaceableItemIds.add(itemId);
+    }
   }
 
   // Pass 2: Combine component pairs into high-fit crafted items!
@@ -433,7 +512,7 @@ export function equipItemsSmart(runner: BotActionRunner, profile: BotStyleProfil
       if (isComponent(id)) compIndices.push(i);
     });
 
-    // Check if any board unit already holds a component that combines with an inventory component
+    // Check if any board unit already holds a component that legally combines with an inventory component
     let paired = false;
     for (const ci of compIndices) {
       const cid = obs.self.itemsInventory[ci];
@@ -444,6 +523,8 @@ export function equipItemsSmart(runner: BotActionRunner, profile: BotStyleProfil
         if (!existingComp) continue;
         const crafted = combineComponents(existingComp, cid);
         if (!crafted) continue;
+        if (!canEquipItem(obs, ci, u.instanceId).ok) continue;
+        if (crafted.stackRule === 'unique_per_unit' && u.items.includes(crafted.id)) continue;
         const sc = itemRoleFitScore(crafted.id, u);
         if (sc > bestSc) {
           bestSc = sc;
@@ -470,7 +551,9 @@ export function equipItemsSmart(runner: BotActionRunner, profile: BotStyleProfil
         const crafted = combineComponents(obs.self.itemsInventory[i1], obs.self.itemsInventory[i2]);
         if (!crafted) continue;
         for (const u of obs.self.board) {
-          if (u.items.length >= 3) continue;
+          if (u.items.length >= SEASON1_RULES.board.maxItemsPerUnit) continue;
+          if (!canEquipItem(obs, i1, u.instanceId).ok) continue;
+          if (crafted.stackRule === 'unique_per_unit' && u.items.includes(crafted.id)) continue;
           const sc = itemRoleFitScore(crafted.id, u);
           if (!bestPair || sc > bestPair.score) {
             bestPair = { i1, i2, unit: u, score: sc };
@@ -479,13 +562,15 @@ export function equipItemsSmart(runner: BotActionRunner, profile: BotStyleProfil
       }
     }
     if (!bestPair) break;
-    // Only hold components slightly if low urgency and early stage with <3 components
     if (profile.itemSlamUrgency < 0.35 && obs.stage <= 2 && compIndices.length <= 2) break;
 
     const r1 = runner.act({ type: 'EQUIP_ITEM', itemIndex: bestPair.i1, targetInstanceId: bestPair.unit.instanceId });
     if (!r1.ok) break;
+    const afterObs = runner.getObservation();
     const adjustedI2 = bestPair.i2 > bestPair.i1 ? bestPair.i2 - 1 : bestPair.i2;
-    runner.act({ type: 'EQUIP_ITEM', itemIndex: adjustedI2, targetInstanceId: bestPair.unit.instanceId });
+    if (canEquipItem(afterObs, adjustedI2, bestPair.unit.instanceId).ok) {
+      runner.act({ type: 'EQUIP_ITEM', itemIndex: adjustedI2, targetInstanceId: bestPair.unit.instanceId });
+    }
   }
 
   // Pass 3: In late game (Stage 4+) or high urgency, slam leftover single component onto main unit
@@ -493,7 +578,7 @@ export function equipItemsSmart(runner: BotActionRunner, profile: BotStyleProfil
   if ((obs.stage >= 4 || profile.itemSlamUrgency >= 0.75) && runner.actionsRemaining() > 2) {
     const idx = obs.self.itemsInventory.findIndex((id) => isComponent(id) && !isConsumable(id));
     if (idx >= 0) {
-      const eligible = obs.self.board.filter((u) => u.items.length < 3);
+      const eligible = obs.self.board.filter((u) => canEquipItem(obs, idx, u.instanceId).ok);
       if (eligible.length > 0) {
         eligible.sort((a, b) => itemRoleFitScore(obs.self.itemsInventory[idx], b) - itemRoleFitScore(obs.self.itemsInventory[idx], a));
         runner.act({ type: 'EQUIP_ITEM', itemIndex: idx, targetInstanceId: eligible[0].instanceId });
@@ -571,7 +656,6 @@ export function computeAuctionBidByProfile(
       value = 5.5;
     }
 
-    // Seat-symmetric randomized diversification across the 3 lots (zero seatIndex bias!)
     const spreadJitter = rng ? rng.next() * 3.2 : 0;
     value += spreadJitter;
 
@@ -584,12 +668,9 @@ export function computeAuctionBidByProfile(
   if (bestLotIndex === null) return { lotIndex: null, amount: 0 };
   const chosenLot = lots[bestLotIndex];
 
-  // Respect interest threshold for conservative bots, or use rival budget estimation for Auction Master!
-  // Comeback voucher directly adds free bidding power (use-it-or-lose-it!).
   let rawBid = Math.round(bestValue * profile.auctionAggression) + voucher;
 
   if (profile.saveForAuction) {
-    // Public opponent gold + voucher inspection (strictly public info!)
     const rivalBudgets = obs.opponents
       .filter((o) => o.alive)
       .map((o) => o.gold + (obs.auctionVouchers?.[o.playerId] ?? 0));
@@ -597,13 +678,12 @@ export function computeAuctionBidByProfile(
     const competitiveTarget = Math.min(rawBid + 2, Math.max(chosenLot.reservePrice + 1, Math.floor(maxRivalBudget * 0.28) + voucher));
     rawBid = Math.max(rawBid, competitiveTarget);
   } else if (profile.interestFloor >= 50 && obs.self.hp > 50) {
-    // Econ Keeper guards core interest cash while still spending full comeback voucher!
     const surplus = Math.max(0, obs.self.gold - 40) + voucher;
     rawBid = Math.min(rawBid, Math.max(chosenLot.reservePrice + 1, surplus));
   }
 
   if (obs.self.augments.includes('aug_auction_patron')) {
-    rawBid += 2; // Rebate makes bidding 2g cheaper!
+    rawBid += 2;
   }
 
   const finalBid = Math.min(totalBudget, Math.max(chosenLot.reservePrice, rawBid));
@@ -613,50 +693,102 @@ export function computeAuctionBidByProfile(
 
 /**
  * Standard strategic planning loop parameterized cleanly by `BotStyleProfile`.
+ * Strictly synchronized with live `PlayerObservation` & `@arena/ai-sdk` legality checks:
+ *  - Uses exact `wouldStarUp()` (never heuristic score thresholds!) to judge instant star-ups.
+ *  - Never spams `BUY_SHOP` into a full bench; safely sells lower-value non-chase fodder or skips slot.
+ *  - Never buys and immediately resells the same champion in one round.
+ *  - Reserves sufficient actions for board optimization & item equipping inside the 48-action cap.
  */
 export function runProfiledBotPlanning(runner: BotActionRunner, profile: BotStyleProfile): void {
   let obs = runner.getObservation();
+  if (obs.phase !== 'planning') return;
+
   const hpEmergency = obs.self.hp <= 38 || (obs.stage >= 5 && obs.self.hp <= 52);
   const upcomingAuction = obs.stage >= 2 && obs.stage <= 6 && obs.roundInStage === 3;
 
-  // Dynamic gold floor: drop floor in HP emergency, soften in Stage 5+ so Econ Keeper spends its banked fortune!
-  const lateSoftCap = obs.stage >= 5 ? Math.min(profile.interestFloor, 20) : obs.stage === 4 && obs.self.hp <= 60 ? Math.min(profile.interestFloor, 30) : profile.interestFloor;
+  const lateSoftCap =
+    obs.stage >= 5
+      ? Math.min(profile.interestFloor, 20)
+      : obs.stage === 4 && obs.self.hp <= 60
+        ? Math.min(profile.interestFloor, 30)
+        : profile.interestFloor;
   const effectiveFloor = hpEmergency
     ? 0
     : upcomingAuction && profile.saveForAuction
       ? Math.max(lateSoftCap, 22)
       : Math.min(lateSoftCap, obs.self.maxInterest * 10);
 
-  // 1. Buy high-value upgrades & natural shop cards
+  // Track champions bought this round so we never buy and immediately dump the same card
+  const boughtThisRound = new Set<string>();
+
+  // 1. Buy high-value upgrades & natural shop cards with exact legality & star-up checks
   const buyFromCurrentShop = (minScore: number) => {
-    obs = runner.getObservation();
-    const candidates = obs.self.shop
-      .filter((s) => !s.purchased && s.championId && s.cost <= obs.self.gold)
-      .map((s) => ({ slot: s, score: scoreShopCandidate(s.championId, obs, profile) }))
-      .sort((a, b) => b.score - a.score);
+    const skippedSlots = new Set<number>();
 
-    for (const c of candidates) {
-      if (runner.actionsRemaining() <= 6) break;
+    for (let iter = 0; iter < 5 && runner.actionsRemaining() > 10; iter++) {
       obs = runner.getObservation();
-      if (obs.self.gold < c.slot.cost) continue;
-      const isInstantUpgrade = c.score >= 45;
-      if (c.score < minScore && !isInstantUpgrade) continue;
+      const candidates = obs.self.shop
+        .filter((s) => !s.purchased && s.championId && !skippedSlots.has(s.slotIndex) && s.cost <= obs.self.gold)
+        .map((s) => {
+          const starInfo = wouldStarUp(obs, s.championId, 1);
+          const score = scoreShopCandidate(s.championId, obs, profile);
+          return { slot: s, score, starInfo };
+        })
+        .sort((a, b) => {
+          if (a.starInfo.mergesTo3 !== b.starInfo.mergesTo3) return a.starInfo.mergesTo3 ? -1 : 1;
+          if (a.starInfo.upgrades !== b.starInfo.upgrades) return a.starInfo.upgrades ? -1 : 1;
+          return b.score - a.score;
+        });
 
-      // Don't break interest floor for weak speculative buys
-      if (!isInstantUpgrade && !hpEmergency && obs.self.gold - c.slot.cost < effectiveFloor && obs.self.board.length >= obs.self.level) {
+      const best = candidates[0];
+      if (!best) break;
+
+      const isInstantUpgrade = best.starInfo.upgrades;
+      if (best.score < minScore && !isInstantUpgrade) {
+        skippedSlots.add(best.slot.slotIndex);
         continue;
       }
 
-      // Free a bench slot by selling weakest 1★ bench fodder if bench is full
-      if (obs.self.bench.length >= SEASON1_RULES.board.benchSize && !isInstantUpgrade) {
-        const fodder = findWeakestBenchFodder(obs, c.slot.championId);
-        if (fodder) {
-          runner.act({ type: 'SELL_UNIT', instanceId: fodder.instanceId });
-        } else {
-          continue;
+      // Respect interest floor for non-upgrade speculative buys when board is already at cap
+      if (
+        !isInstantUpgrade &&
+        !hpEmergency &&
+        obs.self.gold - best.slot.cost < effectiveFloor &&
+        obs.self.board.length >= obs.self.level
+      ) {
+        skippedSlots.add(best.slot.slotIndex);
+        continue;
+      }
+
+      // Check real legality first (automatically allows full-bench instant star-up!)
+      let buyCheck = canBuyShopSlot(obs, best.slot.slotIndex);
+      if (!buyCheck.ok) {
+        // Bench is full and this purchase will not immediately star-up -> try selling strictly weaker fodder
+        if (findFreeBenchSlotFromObs(obs) === -1 && !isInstantUpgrade) {
+          const fodder = findWeakestBenchFodder(obs, best.slot.championId, boughtThisRound, best.score, profile);
+          if (fodder && canSellUnit(obs, fodder.instanceId).ok) {
+            const sellRes = runner.act({ type: 'SELL_UNIT', instanceId: fodder.instanceId });
+            if (!sellRes.ok) {
+              skippedSlots.add(best.slot.slotIndex);
+              continue;
+            }
+            obs = runner.getObservation();
+            buyCheck = canBuyShopSlot(obs, best.slot.slotIndex);
+          }
         }
       }
-      runner.act({ type: 'BUY_SHOP', slotIndex: c.slot.slotIndex });
+
+      if (!buyCheck.ok) {
+        skippedSlots.add(best.slot.slotIndex);
+        continue;
+      }
+
+      const buyRes = runner.act({ type: 'BUY_SHOP', slotIndex: best.slot.slotIndex });
+      if (!buyRes.ok) {
+        skippedSlots.add(best.slot.slotIndex);
+        continue;
+      }
+      boughtThisRound.add(best.slot.championId);
     }
   };
 
@@ -668,10 +800,9 @@ export function runProfiledBotPlanning(runner: BotActionRunner, profile: BotStyl
   let xpLoops = 0;
   while (
     obs.self.level < targetLevel &&
-    obs.self.level < 9 &&
-    obs.self.gold >= 4 &&
     xpLoops < 8 &&
-    runner.actionsRemaining() > 8
+    runner.actionsRemaining() > 12 &&
+    canBuyXp(obs).ok
   ) {
     const canSpend =
       hpEmergency ||
@@ -684,7 +815,7 @@ export function runProfiledBotPlanning(runner: BotActionRunner, profile: BotStyl
     obs = runner.getObservation();
   }
 
-  // 3. Rolling decision (respects slow-roll / fast-8 / HP desperation!)
+  // 3. Rolling decision (reserves >=12 actions for board swaps, positioning & item slams!)
   obs = runner.getObservation();
   const shouldRollNow =
     hpEmergency ||
@@ -693,10 +824,10 @@ export function runProfiledBotPlanning(runner: BotActionRunner, profile: BotStyl
 
   const maxRolls = hpEmergency ? 8 : Math.max(1, Math.round(6 * profile.rollAggression));
   let rolls = 0;
-  while (shouldRollNow && rolls < maxRolls && runner.actionsRemaining() > 8) {
+  while (shouldRollNow && rolls < maxRolls && runner.actionsRemaining() > 14) {
     obs = runner.getObservation();
+    if (!canRefreshShop(obs).ok) break;
     const cost = obs.self.refreshCost;
-    if (obs.self.gold < cost) break;
     if (!hpEmergency && obs.self.gold - cost < effectiveFloor) break;
     if (upcomingAuction && profile.saveForAuction && obs.self.gold - cost < 20) break;
 
@@ -706,30 +837,50 @@ export function runProfiledBotPlanning(runner: BotActionRunner, profile: BotStyl
     buyFromCurrentShop(hpEmergency ? 14 : 22);
   }
 
-  // 4. Trim excess low-value bench clutter to earn next interest threshold!
+  // 4. Trim excess low-value bench clutter to earn next interest threshold (never selling boughtThisRound or chase units!)
   obs = runner.getObservation();
-  if (obs.self.gold < obs.self.maxInterest * 10 && obs.self.gold % 10 >= 8 && obs.self.bench.length > 0 && runner.actionsRemaining() > 5) {
-    const fodder = findWeakestBenchFodder(obs, '');
-    if (fodder) {
+  if (obs.self.gold < obs.self.maxInterest * 10 && obs.self.gold % 10 >= 8 && obs.self.bench.length > 0 && runner.actionsRemaining() > 10) {
+    const fodder = findWeakestBenchFodder(obs, '', boughtThisRound, 999, profile);
+    if (fodder && canSellUnit(obs, fodder.instanceId).ok) {
       runner.act({ type: 'SELL_UNIT', instanceId: fodder.instanceId });
     }
   }
 
-  // 5. Optimize board lineup & tactical hex positioning
+  // 5. Optimize board lineup & tactical hex positioning (uses legal SWAP_UNITS when full!)
   selectOptimalBoardAndPositions(runner, profile);
 
   // 6. Equip / combine items intelligently
   equipItemsSmart(runner, profile);
 }
 
-function findWeakestBenchFodder(obs: PlayerObservation, excludeChampId: string): UnitInstance | null {
+function findWeakestBenchFodder(
+  obs: PlayerObservation,
+  excludeChampId: string,
+  boughtThisRound: ReadonlySet<string>,
+  incomingScore: number,
+  profile: BotStyleProfile
+): UnitInstance | null {
+  const allOwned = [...obs.self.board, ...obs.self.bench];
   const candidates = obs.self.bench
-    .filter((u) => u.star === 1 && u.championId !== excludeChampId && u.items.length === 0)
     .filter((u) => {
-      // Don't sell pairs
-      const copies = [...obs.self.board, ...obs.self.bench].filter((x) => x.championId === u.championId).length;
-      return copies <= 1;
+      if (u.star !== 1) return false;
+      if (u.championId === excludeChampId) return false;
+      if (boughtThisRound.has(u.championId)) return false;
+      if (u.items.length > 0) return false;
+      // Never sell pairs or pieces of a 3★ chase!
+      const sameCopies = allOwned.filter((x) => x.championId === u.championId);
+      if (sameCopies.length >= 2) return false;
+      if (sameCopies.some((x) => x.star >= 2)) return false;
+      return true;
     })
-    .sort((a, b) => (CHAMPION_BY_ID[a.championId]?.cost ?? 1) - (CHAMPION_BY_ID[b.championId]?.cost ?? 1));
-  return candidates[0] ?? null;
+    .map((u) => ({
+      unit: u,
+      cost: CHAMPION_BY_ID[u.championId]?.cost ?? 1,
+      val: scoreShopCandidate(u.championId, obs, profile),
+    }))
+    // Only sell fodder that is genuinely weaker than what we're buying (prevents buy-and-dump churn!)
+    .filter((x) => x.val + 4 < incomingScore)
+    .sort((a, b) => a.cost - b.cost || a.val - b.val);
+
+  return candidates[0]?.unit ?? null;
 }

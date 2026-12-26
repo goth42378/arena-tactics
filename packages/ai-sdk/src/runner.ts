@@ -1,9 +1,25 @@
 import type { ActionValidationResult, PlayerAction, PlayerObservation } from '@arena/shared';
-import { SeededRng } from '@arena/shared';
+import { SeededRng, deriveSeed } from '@arena/shared';
 import type { MatchEngine } from '@arena/game-core';
 import type { ArenaBot, BotActionRunner, BotDecisionStats } from './types';
 
-const MAX_ACTIONS_PER_PLANNING_ROUND = 48;
+export const MAX_ACTIONS_PER_PLANNING_ROUND = 48;
+
+export interface ActionExecutionHookEvent {
+  playerId: string;
+  botId: string;
+  roundIndex: number;
+  stage: number;
+  phase: string;
+  action: PlayerAction;
+  result: ActionValidationResult;
+  benchCountBefore: number;
+  boardCountBefore: number;
+  levelBefore: number;
+  actionsRemainingAfter: number;
+}
+
+export type ActionExecutionHook = (ev: ActionExecutionHookEvent) => void;
 
 export class BotRegistry {
   private bots = new Map<string, ArenaBot>();
@@ -107,7 +123,8 @@ export function executeBotPlanning(
   playerId: string,
   bot: ArenaBot,
   rng: SeededRng,
-  stats?: BotDecisionStats
+  stats?: BotDecisionStats,
+  onAction?: ActionExecutionHook
 ): void {
   let remaining = MAX_ACTIONS_PER_PLANNING_ROUND;
   let cachedObs: PlayerObservation | null = null;
@@ -119,10 +136,26 @@ export function executeBotPlanning(
     },
     act: (action: PlayerAction): ActionValidationResult => {
       if (remaining <= 0) return { ok: false, reason: '本回合行动上限已用尽' };
+      const preObs = onAction ? (cachedObs ?? engine.getObservation(playerId)) : null;
       remaining--;
       cachedObs = null;
       const res = engine.applyAction(playerId, action);
       if (!res.ok && stats) stats.illegalAttempts++;
+      if (onAction && preObs) {
+        onAction({
+          playerId,
+          botId: bot.meta.id,
+          roundIndex: preObs.roundIndex,
+          stage: preObs.stage,
+          phase: preObs.phase,
+          action,
+          result: res,
+          benchCountBefore: preObs.self.bench.length,
+          boardCountBefore: preObs.self.board.length,
+          levelBefore: preObs.self.level,
+          actionsRemainingAfter: remaining,
+        });
+      }
       return res;
     },
     actionsRemaining: () => remaining,
@@ -169,22 +202,26 @@ export function runAiTurnsForCurrentPhase(
   engine: MatchEngine,
   botsByPlayerId: ReadonlyMap<string, ArenaBot>,
   rng: SeededRng,
-  statsByPlayerId?: Map<string, BotDecisionStats>
+  statsByPlayerId?: Map<string, BotDecisionStats>,
+  onAction?: ActionExecutionHook
 ): void {
   // Shuffle turn execution order each round to guarantee strict seat-order fairness on shared pool!
   const order = rng.shuffle(engine.getAlivePlayers());
+  const phaseSeed = rng.nextInt(1, 0x7fffffff);
   for (const p of order) {
     if (p.isHuman) continue;
     const bot = botsByPlayerId.get(p.playerId);
     if (!bot) continue;
     const st = statsByPlayerId?.get(p.playerId);
+    // Isolate each bot's internal RNG stream per player & phase (matches judge.mjs fairness!)
+    const playerRng = new SeededRng(deriveSeed(phaseSeed, engine.roundIndex, p.seatIndex, engine.phase));
 
     if (engine.phase === 'augment_select' && p.pendingAugmentChoices) {
-      executeBotAugment(engine, p.playerId, bot, rng, st);
+      executeBotAugment(engine, p.playerId, bot, playerRng, st);
     } else if (engine.phase === 'auction') {
-      executeBotAuctionBid(engine, p.playerId, bot, rng, st);
+      executeBotAuctionBid(engine, p.playerId, bot, playerRng, st);
     } else if (engine.phase === 'planning') {
-      executeBotPlanning(engine, p.playerId, bot, rng, st);
+      executeBotPlanning(engine, p.playerId, bot, playerRng, st, onAction);
     }
   }
 }

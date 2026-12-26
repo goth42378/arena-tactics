@@ -51,6 +51,12 @@ export interface ReplayVerificationResult {
   mismatchRound?: string;
   expectedHash?: string;
   actualHash?: string;
+  versionMismatch?: {
+    replayGameVersion: string;
+    replayRulesVersion: string;
+    engineGameVersion: string;
+    engineRulesVersion: string;
+  };
   frames: RoundReplayFrame[];
   finalEngine: MatchEngine;
 }
@@ -189,6 +195,16 @@ export function verifyAndReplayMatch(
   const actualCount = engine.roundHashes.length;
   const minCount = Math.min(expectedCount, actualCount);
 
+  const versionMismatch =
+    replay.gameVersion !== SEASON1_RULES.gameVersion || replay.rulesVersion !== SEASON1_RULES.rulesVersion
+      ? {
+          replayGameVersion: replay.gameVersion,
+          replayRulesVersion: replay.rulesVersion,
+          engineGameVersion: SEASON1_RULES.gameVersion,
+          engineRulesVersion: SEASON1_RULES.rulesVersion,
+        }
+      : undefined;
+
   for (let i = 0; i < minCount; i++) {
     const exp = replay.roundHashes[i];
     const act = engine.roundHashes[i];
@@ -199,6 +215,7 @@ export function verifyAndReplayMatch(
         mismatchRound: `${exp.roundKey} (index ${i})`,
         expectedHash: exp.stateHash,
         actualHash: act.stateHash,
+        versionMismatch,
         frames,
         finalEngine: engine,
       };
@@ -210,6 +227,7 @@ export function verifyAndReplayMatch(
       ok: false,
       verifiedRounds: minCount,
       mismatchRound: `length mismatch (${expectedCount} vs ${actualCount})`,
+      versionMismatch,
       frames,
       finalEngine: engine,
     };
@@ -218,6 +236,7 @@ export function verifyAndReplayMatch(
   return {
     ok: true,
     verifiedRounds: actualCount,
+    versionMismatch,
     frames,
     finalEngine: engine,
   };

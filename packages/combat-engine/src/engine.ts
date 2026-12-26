@@ -532,23 +532,23 @@ export function simulateCombat(
       for (const u of units) {
         if (u.team === killerTeam && (u.uid === killer?.uid || u.damagedEnemies.has(victim.uid))) {
           u.takedowns++;
-          // Warlord Cleaver kill haste
+          // Warlord Cleaver kill haste (refreshing non-stacking unique effect)
           if (u.alive && u.hasItem('warlord_cleaver')) {
             const cd = u.itemIcds.get('warlord_cleaver') ?? -10;
             if (nowSec >= cd) {
               u.itemIcds.set('warlord_cleaver', nowSec + 0.5);
-              u.addTimedBuff('ms_pct', 0.40, 4, nowSec);
-              u.addTimedBuff('as_pct', 0.25, 4, nowSec);
+              u.setOrRefreshTimedBuff('cleaver_ms', 0.40, 4, nowSec);
+              u.setOrRefreshTimedBuff('cleaver_as', 0.25, 4, nowSec);
             }
           }
-          // Shadowblade 6 kill haste
+          // Shadowblade 6 kill haste (refreshing)
           const shadBp = u.hasTrait('shadowblade') ? getActiveBreakpoint('shadowblade', teamStates[u.team].traits.shadowblade ?? 0) : null;
           if (u.alive && shadBp && shadBp.params.killAsBonus > 0) {
-            u.addTimedBuff('as_pct', shadBp.params.killAsBonus, 4, nowSec);
+            u.setOrRefreshTimedBuff('shadowblade_as', shadBp.params.killAsBonus, 4, nowSec);
           }
-          // Azure Chalice kill amp
+          // Azure Chalice kill amp (refreshing unique effect)
           if (u.alive && u.hasItem('azure_chalice')) {
-            u.addTimedBuff('dmg_amp', 0.12, 3, nowSec);
+            u.setOrRefreshTimedBuff('chalice_amp', 0.12, 3, nowSec);
           }
         }
       }
@@ -564,7 +564,7 @@ export function simulateCombat(
             host.healUnit(u, u, u.maxHp * nightBp.params.killHealPct, '妖域噬魂');
           }
           if (nightBp.params.killAsBonus > 0) {
-            u.addTimedBuff('as_pct', nightBp.params.killAsBonus, 4, nowSec);
+            u.setOrRefreshTimedBuff('nightpact_as', nightBp.params.killAsBonus, 4, nowSec);
             u.dodgePct = Math.max(u.dodgePct, nightBp.params.killDodge);
             u.dodgeUntil = Math.max(u.dodgeUntil, nowSec + 4);
           }
@@ -649,6 +649,7 @@ export function simulateCombat(
         attacker.damageAmp +
         attacker.sumTimedBuff('dmg_amp', nowSec) +
         attacker.sumTimedBuff('breaker_amp', nowSec) +
+        attacker.sumTimedBuff('chalice_amp', nowSec) +
         attacker.crimsonStacks * 0.01 +
         attacker.lethalTempoStacks * 0.015;
       if (attacker.championId === 'zhanwang') {
@@ -706,29 +707,37 @@ export function simulateCombat(
 
       // Apply shield absorption first
       let rem = finalDmg;
+      let shieldAbsorbed = 0;
       for (const sh of target.shields) {
         if (sh.expiresAt <= nowSec || sh.amount <= 0) continue;
         const absorbed = Math.min(sh.amount, rem);
         sh.amount -= absorbed;
+        shieldAbsorbed += absorbed;
         rem -= absorbed;
         if (rem <= 0) break;
       }
 
       const hpLoss = Math.min(target.hp, rem);
       target.hp -= hpLoss;
+      const effDmg = shieldAbsorbed + hpLoss;
 
-      // Record stats
+      // Record stats (preserve raw damageDealt + track non-overkill effective damage & attack/ability split)
       attacker.damageDealt += finalDmg;
+      attacker.effectiveDamageDealt += effDmg;
       if (damageType === 'physical') attacker.physicalDamage += finalDmg;
       else if (damageType === 'magic') attacker.magicDamage += finalDmg;
       else attacker.trueDamage += finalDmg;
+      if (opts.isAbility) attacker.abilityDamage += effDmg;
+      else attacker.attackDamage += effDmg;
       target.damageTaken += finalDmg;
+      target.effectiveDamageTaken += effDmg;
       if (!target.isSummon) attacker.damagedEnemies.add(target.uid);
 
       // Mana gained from taking damage (s1-v0.2: capped at 16 per hit so late-game AOE doesn't chain-wipe in 4s)
       if (target.manaLockUntil <= nowSec && target.maxMana < 900) {
         let manaGain = Math.min(16, preMit * 0.008 + finalDmg * 0.042);
-        if (target.hasItem('serene_cowl') && target.startPos.row >= 3 && target.startPos.row <= 4) {
+        const isFrontRow = target.team === 0 ? target.startPos.row <= 5 : target.startPos.row >= 2;
+        if (target.hasItem('serene_cowl') && isFrontRow) {
           manaGain += 2.5;
         }
         target.mana = Math.min(target.maxMana, target.mana + manaGain);
@@ -887,9 +896,14 @@ export function simulateCombat(
       if (target.ccImmuneUntil > nowSec) return;
       const warlockBp = source.hasTrait('warlock') ? getActiveBreakpoint('warlock', teamStates[source.team].traits.warlock ?? 0) : null;
       const durAmp = 1 + (warlockBp?.params.debuffDurAmp ?? 0);
-      const resist = Math.min(0.8, target.ccResist + (target.crimsonStacks >= 15 ? 0.25 : 0));
+      const defCrim = target.hasTrait('crimson_empire') ? getActiveBreakpoint('crimson_empire', teamStates[target.team].traits.crimson_empire ?? 0) : null;
+      const crimCcRes = defCrim && target.crimsonStacks >= defCrim.params.maxStacks ? (defCrim.params.ccResistAtMax ?? 0) : 0;
+      const resist = Math.min(0.8, target.ccResist + crimCcRes);
       const effDur = Math.max(0.25, durationSec * durAmp * (1 - resist));
       target.stunUntil = Math.max(target.stunUntil, nowSec + effDur);
+      target.attackWindupRemaining = 0;
+      target.pendingAttackTargetUid = null;
+      source.ccDurationSec += effDur;
       grid.releaseAttackSlotForUnit(target.uid);
       pushEvent({ kind: 'status', actorUid: source.uid, targetUid: target.uid, label: `眩晕${effDur.toFixed(1)}s` });
     },
@@ -900,12 +914,17 @@ export function simulateCombat(
         target.triggeredFlags.add('windstep_sash');
         target.ccImmuneUntil = Math.max(target.ccImmuneUntil, nowSec + 4);
         target.addTimedBuff('as_pct', 0.20, 4, nowSec);
+        pushEvent({ kind: 'item_proc', actorUid: target.uid, label: '疾风解控!' });
         return;
       }
       if (target.ccImmuneUntil > nowSec) return;
       const warlockBp = source.hasTrait('warlock') ? getActiveBreakpoint('warlock', teamStates[source.team].traits.warlock ?? 0) : null;
-      const effDur = durationSec * (1 + (warlockBp?.params.debuffDurAmp ?? 0)) * (1 - Math.min(0.7, target.ccResist));
+      const defCrim = target.hasTrait('crimson_empire') ? getActiveBreakpoint('crimson_empire', teamStates[target.team].traits.crimson_empire ?? 0) : null;
+      const crimCcRes = defCrim && target.crimsonStacks >= defCrim.params.maxStacks ? (defCrim.params.ccResistAtMax ?? 0) : 0;
+      const resist = Math.min(0.8, target.ccResist + crimCcRes);
+      const effDur = durationSec * (1 + (warlockBp?.params.debuffDurAmp ?? 0)) * (1 - resist);
       target.silenceUntil = Math.max(target.silenceUntil, nowSec + effDur);
+      source.ccDurationSec += effDur;
       pushEvent({ kind: 'status', actorUid: source.uid, targetUid: target.uid, label: '沉默' });
     },
 
@@ -941,12 +960,26 @@ export function simulateCombat(
 
     addDot(source, target, kind, totalDmg, durationSec, isTrue) {
       if (!target.alive || durationSec <= 0) return;
+      const dps = totalDmg / durationSec;
+      const expiresAt = nowSec + durationSec;
+      // Burn effects refresh (take max DPS & extend duration) instead of stacking infinitely;
+      // Poison effects (e.g. 小龙女 stackable poison) explicitly stack as designed.
+      if (kind === 'burn') {
+        const existing = target.dots.find((d) => d.kind === 'burn' && d.expiresAt > nowSec);
+        if (existing) {
+          existing.dps = Math.max(existing.dps, dps);
+          existing.isTrue = existing.isTrue || isTrue;
+          existing.expiresAt = Math.max(existing.expiresAt, expiresAt);
+          existing.sourceUid = source.uid;
+          return;
+        }
+      }
       target.dots.push({
         sourceUid: source.uid,
         kind,
-        dps: totalDmg / durationSec,
+        dps,
         isTrue,
-        expiresAt: nowSec + durationSec,
+        expiresAt,
       });
     },
 
@@ -989,6 +1022,7 @@ export function simulateCombat(
         moveSpeed: 0.5,
         items: [],
       });
+      s.ownerUid = owner.uid;
       s.summonExpiresAt = nowSec + spec.durationSec;
       grid.place(s.uid, cell);
       units.push(s);
@@ -1182,12 +1216,11 @@ export function simulateCombat(
         if (cell) {
           const netherBp = getActiveBreakpoint('nether_court', teamStates[u.team].traits.nether_court ?? 0);
           const revPct = netherBp?.params.reviveHpPct ?? 0.45;
+          u.clearStatusForRevive();
           u.alive = true;
           u.hp = Math.max(1, Math.round(u.maxHp * revPct));
           u.mana = Math.min(u.maxMana, u.maxMana * 0.3);
           u.pos = cell;
-          u.shields = [];
-          u.dots = [];
           grid.place(u.uid, cell);
           pushEvent({ kind: 'revive_complete', actorUid: u.uid, toRow: cell.row, toCol: cell.col, amount: u.hp, label: '幽冥复生!' });
         }

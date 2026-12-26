@@ -130,11 +130,11 @@ function tryInsertItemIntoList(
   const def = ITEM_BY_ID[itemId];
   if (!def || def.kind === 'consumable') return false;
 
-  // Reject duplicate unique_per_unit emblem or redundant emblem for an already native trait
+  // Reject duplicate unique_per_unit items (emblems & phantom_gloves) or redundant emblem for a native trait
   if (def.grantsTrait) {
     if (unitFaction === def.grantsTrait || unitClasses.includes(def.grantsTrait)) return false;
-    if (items.includes(itemId)) return false;
   }
+  if (def.stackRule === 'unique_per_unit' && items.includes(itemId)) return false;
 
   // If inserting a component and unit already holds a component, auto-combine them!
   if (isComponent(itemId)) {
@@ -178,9 +178,9 @@ export function equipItemToUnit(
     if (champDef && (champDef.faction === def.grantsTrait || champDef.classes.includes(def.grantsTrait as any))) {
       return { ok: false, reason: '该棋子已拥有此羁绊，无法装备同类纹章' };
     }
-    if (unit.items.includes(itemId)) {
-      return { ok: false, reason: '同一棋子不可重复装备相同纹章' };
-    }
+  }
+  if (def.stackRule === 'unique_per_unit' && unit.items.includes(itemId)) {
+    return { ok: false, reason: '同一棋子不可重复装备该唯一装备' };
   }
 
   // Auto-combine with existing component on unit (even if unit already has 3 items!)

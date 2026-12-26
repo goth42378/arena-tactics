@@ -105,7 +105,7 @@ export function executeChampionAbility(unit: CombatUnit, primaryTarget: CombatUn
     // ==================== F01 花果齐天 ====================
     case 'tielei_bastion': {
       host.shieldUnit(unit, unit, v1 * apMult * castBoost, def.ability.durationSec ?? 4, '禅杖护体');
-      unit.addTimedBuff('dr_pct', v2, def.ability.durationSec ?? 4, now);
+      unit.setOrRefreshTimedBuff('dr_pct', v2, def.ability.durationSec ?? 4, now);
       break;
     }
     case 'huiya_bloodbite': {
@@ -195,7 +195,7 @@ export function executeChampionAbility(unit: CombatUnit, primaryTarget: CombatUn
       if (!target) break;
       host.dealDamage(unit, target, v1 * apMult * castBoost, 'magic', { isAbility: true, label: '玲珑镇压' });
       host.applyStun(unit, target, v2);
-      target.addTimedBuff('as_slow', 0.35, 4, now);
+      target.setOrRefreshTimedBuff('as_slow', 0.35, 4, now);
       break;
     }
     case 'liuguang_beam': {
@@ -257,8 +257,8 @@ export function executeChampionAbility(unit: CombatUnit, primaryTarget: CombatUn
     }
     case 'yanmu_bark': {
       host.shieldUnit(unit, unit, v1 * apMult * castBoost, 5, '黑风铁甲');
-      unit.addTimedBuff('armor_flat', v2, 5, now);
-      unit.addTimedBuff('mr_flat', v2, 5, now);
+      unit.setOrRefreshTimedBuff('armor_flat', v2, 5, now);
+      unit.setOrRefreshTimedBuff('mr_flat', v2, 5, now);
       break;
     }
     case 'luming_link': {
@@ -371,8 +371,8 @@ export function executeChampionAbility(unit: CombatUnit, primaryTarget: CombatUn
     // ==================== F05 墨家天工 ====================
     case 'maoding_armor': {
       host.shieldUnit(unit, unit, v1 * apMult * castBoost, 4, '遁地玄甲');
-      unit.addTimedBuff('armor_flat', v2, 4, now);
-      unit.addTimedBuff('mr_flat', v2, 4, now);
+      unit.setOrRefreshTimedBuff('armor_flat', v2, 4, now);
+      unit.setOrRefreshTimedBuff('mr_flat', v2, 4, now);
       break;
     }
     case 'huoyao_grenade': {
@@ -522,7 +522,7 @@ export function executeChampionAbility(unit: CombatUnit, primaryTarget: CombatUn
     // ==================== F08 财神宝阁 ====================
     case 'shuishou_barrel': {
       host.healUnit(unit, unit, v1 * apMult * castBoost, '聚宝金钵');
-      unit.addTimedBuff('dr_pct', 0.25, 3.5, now);
+      unit.setOrRefreshTimedBuff('dr_pct', 0.25, 3.5, now);
       for (const e of enemies) {
         if (hexDistance(unit.pos, e.pos) <= 1) {
           host.dealDamage(unit, e, v2 * apMult * castBoost, 'magic', { isAbility: true, label: '金钵震击' });
