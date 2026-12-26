@@ -856,8 +856,9 @@ function renderSingleSuiteSection(s: BalanceAuditSummary): string {
 }
 
 export function renderCombinedBalanceMarkdown(suites: BalanceAuditSummary[]): string {
+  const ver = suites[0]?.gameVersion ?? '0.3.1';
   const header = [
-    '# 《弈境：封神西游》V0.3.0 全维度平衡性体检报告',
+    `# 《弈境：封神西游》V${ver} 全维度平衡性体检报告`,
     '',
     `> 生成时间：${new Date().toISOString()} ｜ 所有对局均在 SSH 远程计算节点运行，严格遵守卡池守恒与 ArenaBot v1 信息隔离协议。`,
     '',

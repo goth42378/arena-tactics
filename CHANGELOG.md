@@ -1,5 +1,18 @@
 # CHANGELOG.md
 
+## [0.3.1] - 2026-12-26 (`main`, rules `s1-xiyou-v0.3.1`)
+### Bug Fixes & Data-Driven Balance Pass (Verified via 500-Game Paired-Seed SSH Audit)
+- **Fixed 2 Hidden Combat Engine Exploits Discovered by V0.3.0 Balance Audit**:
+  - **`开山巨斧` (`breaker_flail`) infinite stacking bug**: Changed shield-break damage amp from additive `addTimedBuff` (which stacked infinitely on multi-hit / AoE vs shielded targets) to refreshing non-stacking `setOrRefreshTimedBuff('breaker_amp', 0.18, 3, nowSec)`.
+  - **`济世` (`priest`) double-dipping shield bug**: Removed duplicate `(1 + this.healShieldAmp)` scaling and duplicate `shieldingDone` accounting inside `CombatUnit.addShield()` so `shieldUnit()` applies `healShieldAmp` strictly once. Also converted `人参灵果` (`sanctuary_relic`) team DR to non-stacking refresh.
+- **Targeted Rebalance (V0.3.0 → V0.3.1 Paired `seed=20261226`, 400g Built-in + 100g 4-Way High-Elo on SSH)**:
+  - Trimmed universal soup splashes (`2/4 金刚`, `4 仙法`, `2 咒师`, `2 济世`), `土行孙`, early tank shields (`沙僧`, `黑熊精`), 4-cost soup tanks (`东海龙王`, `鲁班`), and top items/augments (`紫金冠`, `金刚袈裟`, `杏黄旗`, `定海神针`, `点将封神`, `七十二变`, `散修大能`).
+  - Buffed vertical physical/assassin/economy lines (`武圣`, `魅影`, `神射`, `狮驼魔域`, `天庭神将`, 3★ scaling `3.85x HP / 2.95x AD`) and weak heroes/augments (`蝎子精`, `申公豹`, `唐僧`, `白骨精`, `猪八戒`, `六耳猕猴`, `小龙女`, `托塔李靖`, `太乙真人`, `孟婆`, `哪吒`, `九尾妲己`, `招财童子`, `赵公明`, `瑶池甘露`, `佛光普照`, `凡胎成圣`, `兜率炼宝`, faction emblems).
+- **Verified Results (`docs/BALANCE_AUDIT_V03.md` vs `docs/BALANCE_AUDIT_V031.md`)**:
+  - 500/500 games completed cleanly (**100% pool conservation**, **0 failures**, **0 rejected external AI actions**).
+  - High-Elo faction diversity entropy rose **`0.74 → 0.83`** (built-in **`0.84 → 0.88`**); High-Elo 8-seat max deviation dropped **`0.70 → 0.20`**; Stage 2–3 overtime rate halved (**`19.4% → 9.45%`**).
+  - All 7 four-cost heroes compressed into a **0.29-placement band** (`4.30–4.59`) in High-Elo; `财神宝阁(2)` jumped `6.29 → 4.68`, `狮驼魔域(2)` `5.40 → 4.55`, `天庭神将(2)` `5.19 → 4.53`, `土行孙` normalized `3.98 → 4.52`, and `开山巨斧` / `散修大能` / `点将封神` / `佛光普照` / `瑶池甘露` all moved out of anomaly watchlists.
+
 ## [0.3.0] - 2026-12-26 (`theme/xiyou-fengshen`, rules `s1-xiyou-v0.3.0`)
 ### Theme & Roster Overhaul — 《弈境：封神西游》东方神话赛季
 - **100% Public-Domain Chinese Mythology Roster (40 Heroes + 3 Mohist Constructs + PvE Waves)**:
