@@ -1,9 +1,10 @@
 import React, { useMemo } from 'react';
 import type { PlayerStateInternal, UnitInstance } from '@arena/shared';
-import { CHAMPION_BY_ID, ITEM_BY_ID } from '@arena/content';
+import { CHAMPION_BY_ID } from '@arena/content';
 import type { RecordedActionEntry } from '@arena/game-core';
 import { COST_COLORS } from '../state/settings';
 import { ChampionArt } from './ChampionArt';
+import { ItemIcon } from './ItemIcon';
 import type { HoverPayload } from './FloatingTooltip';
 
 interface SpectatorBottomDockProps {
@@ -283,12 +284,20 @@ export const SpectatorBottomDock: React.FC<SpectatorBottomDockProps> = ({
                 }}
               >
                 {u && def ? (
-                  <>
+                  <div style={{ position: 'relative', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
                     <ChampionArt championId={def.id} size={28} star={u.star} />
-                    <span style={{ fontSize: 9, color: '#e2e8f0', lineHeight: 1, marginTop: 1, whiteSpace: 'nowrap' }}>
-                      {def.name}
-                    </span>
-                  </>
+                    {u.items.length > 0 ? (
+                      <div style={{ display: 'flex', gap: 1, marginTop: 1 }}>
+                        {u.items.map((iid, ii) => (
+                          <ItemIcon key={`${iid}_${ii}`} itemId={iid} size={12} />
+                        ))}
+                      </div>
+                    ) : (
+                      <span style={{ fontSize: 9, color: '#e2e8f0', lineHeight: 1, marginTop: 1, whiteSpace: 'nowrap' }}>
+                        {def.name}
+                      </span>
+                    )}
+                  </div>
                 ) : (
                   <span style={{ fontSize: 9, color: 'rgba(148,163,184,0.22)' }}>{slotIdx + 1}</span>
                 )}
@@ -320,30 +329,18 @@ export const SpectatorBottomDock: React.FC<SpectatorBottomDockProps> = ({
         </div>
         <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexWrap: 'wrap', gap: 4, alignContent: 'flex-start' }}>
           {player.itemsInventory.length === 0 ? (
-            <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>装备已全部穿戴或暂无散件</span>
+            <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>装备已全部穿戴或暂无灵材</span>
           ) : (
-            player.itemsInventory.map((iid, idx) => {
-              const it = ITEM_BY_ID[iid];
-              return (
-                <span
-                  key={`${iid}_${idx}`}
-                  onMouseMove={(e) => onHover({ kind: 'item', itemId: iid, hideEquipHint: true, x: e.clientX, y: e.clientY })}
-                  onMouseLeave={() => onHover(null)}
-                  style={{
-                    fontSize: 10,
-                    fontWeight: 700,
-                    padding: '2px 5px',
-                    borderRadius: 4,
-                    background: 'rgba(15,23,42,0.9)',
-                    border: `1px solid ${it?.color ?? '#64748b'}`,
-                    color: it?.color ?? '#e2e8f0',
-                    cursor: 'help',
-                  }}
-                >
-                  {it?.name ?? iid}
-                </span>
-              );
-            })
+            player.itemsInventory.map((iid, idx) => (
+              <span
+                key={`${iid}_${idx}`}
+                onMouseMove={(e) => onHover({ kind: 'item', itemId: iid, hideEquipHint: true, x: e.clientX, y: e.clientY })}
+                onMouseLeave={() => onHover(null)}
+                style={{ cursor: 'help', display: 'inline-flex' }}
+              >
+                <ItemIcon itemId={iid} size={34} />
+              </span>
+            ))
           )}
         </div>
       </div>

@@ -1,6 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import type { AuctionLot, AuctionResult, PublicPlayerInfo } from '@arena/shared';
-import { ITEM_BY_ID } from '@arena/content';
+import { CHAMPION_BY_ID, ITEM_BY_ID } from '@arena/content';
+import { ChampionArt } from './ChampionArt';
+import { ItemIcon } from './ItemIcon';
 
 interface AuctionModalProps {
   roundKey: string;
@@ -190,7 +192,14 @@ export const AuctionModal: React.FC<AuctionModalProps> = ({
                   <span style={{ color: RARITY_COLOR[lot.rarity], fontWeight: 800 }}>拍品 #{lot.lotIndex + 1}</span>
                   <span className="pill">底价 {lot.reservePrice}g</span>
                 </div>
-                <div style={{ fontSize: 17, fontWeight: 800, margin: '8px 0 4px', color: '#f8fafc' }}>{lot.name}</div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '8px 0 6px' }}>
+                  {itemInfo ? (
+                    <ItemIcon itemId={itemInfo.id} size={44} />
+                  ) : CHAMPION_BY_ID[lot.refId] ? (
+                    <ChampionArt championId={lot.refId} size={44} />
+                  ) : null}
+                  <div style={{ fontSize: 16, fontWeight: 800, color: '#f8fafc', lineHeight: 1.25 }}>{lot.name}</div>
+                </div>
                 <div style={{ fontSize: 12, color: 'var(--text-dim)', lineHeight: 1.45, minHeight: 44 }}>
                   {itemInfo?.description ?? lot.description}
                 </div>

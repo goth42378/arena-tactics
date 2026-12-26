@@ -8,6 +8,7 @@ import type {
 } from '@arena/shared';
 import { CHAMPION_BY_ID, ITEM_BY_ID, MECHANICAL_CONSTRUCTS, TRAIT_BY_ID, combineComponents, isComponent } from '@arena/content';
 import { getPixelSprite } from '../art/pixelSprites';
+import { getItemPixelSprite } from '../art/itemSprites';
 import { getSpriteCanvas, getSpriteWhiteFlashCanvas } from '../art/spriteRenderer';
 import { soundEngine } from '../audio/soundEngine';
 import { COST_COLORS } from '../state/settings';
@@ -322,22 +323,33 @@ function drawUnitToken(
     ctx.fillRect(-barW / 2 + 0.5, barY + barH + 1.5, (barW - 1) * manaClamped, 2.5);
   }
 
-  // Equipped item pips (up to 3)
+  // Equipped crisp pixel-art item icons (up to 3) rendered cleanly below unit feet
   if (spec.items.length > 0) {
-    const pip = 7.5;
-    const totalW = spec.items.length * (pip + 2) - 2;
+    const iconBox = Math.max(13, Math.min(17, Math.round(radius * 0.42)));
+    const gap = 2;
+    const totalW = spec.items.length * (iconBox + gap) - gap;
+    const prevSmooth = ctx.imageSmoothingEnabled;
+    ctx.imageSmoothingEnabled = false;
     for (let i = 0; i < spec.items.length; i++) {
-      const it = ITEM_BY_ID[spec.items[i]];
-      const px = -totalW / 2 + i * (pip + 2);
-      const py = s * 0.44;
-      ctx.fillStyle = it?.color ?? '#e5b857';
-      ctx.strokeStyle = '#05080f';
-      ctx.lineWidth = 1.2;
+      const iid = spec.items[i];
+      const it = ITEM_BY_ID[iid];
+      const { key: iKey, def: iDef } = getItemPixelSprite(iid);
+      const iCanvas = getSpriteCanvas(iKey, iDef);
+      const px = Math.round(-totalW / 2 + i * (iconBox + gap));
+      const py = Math.round(s * 0.38);
+
+      // Dark beveled micro-frame behind crisp pixel item sprite
+      ctx.fillStyle = '#070b14';
+      ctx.strokeStyle = it?.kind === 'crafted' ? '#eab308' : (it?.color ?? '#94a3b8');
+      ctx.lineWidth = 1.3;
       ctx.beginPath();
-      ctx.roundRect(px, py, pip, pip, 1.5);
+      ctx.roundRect(px, py, iconBox, iconBox, 2.5);
       ctx.fill();
       ctx.stroke();
+
+      ctx.drawImage(iCanvas, px + 1, py + 1, iconBox - 2, iconBox - 2);
     }
+    ctx.imageSmoothingEnabled = prevSmooth;
   }
 
   // Permanent growth golden spark badge

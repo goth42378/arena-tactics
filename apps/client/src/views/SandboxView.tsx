@@ -7,6 +7,7 @@ import { soundEngine } from '../audio/soundEngine';
 import { COST_COLORS, ClientSettings } from '../state/settings';
 import { AudioQuickButtons } from '../ui/AudioQuickButtons';
 import { ChampionArt } from '../ui/ChampionArt';
+import { ItemIcon } from '../ui/ItemIcon';
 import { CombatStatsDrawer } from '../ui/CombatStatsDrawer';
 import { FloatingTooltip, HoverPayload } from '../ui/FloatingTooltip';
 import { ROLE_TAG_STYLE, getItemHumanGuide } from '../ui/itemTags';
@@ -425,11 +426,39 @@ export const SandboxView: React.FC<SandboxViewProps> = ({ settings, onUpdateSett
                   卸空装备
                 </button>
               </div>
-              <div style={{ fontSize: 11, marginBottom: 6 }}>
-                已装 ({selectedUnit.items.length}/3)：
-                {selectedUnit.items.map((id) => ITEM_BY_ID[id]?.name ?? id).join(' / ') || '无'}
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, marginBottom: 8, minHeight: 34 }}>
+                <span style={{ color: 'var(--text-dim)', flexShrink: 0 }}>已装 ({selectedUnit.items.length}/3)：</span>
+                {selectedUnit.items.length === 0 ? (
+                  <span style={{ color: 'var(--text-muted)' }}>无（点击下方图标穿戴）</span>
+                ) : (
+                  <div style={{ display: 'flex', gap: 5 }}>
+                    {selectedUnit.items.map((id, idx) => (
+                      <button
+                        key={`${id}_${idx}`}
+                        title="点击卸下此件法宝"
+                        style={{
+                          padding: 0,
+                          border: 'none',
+                          background: 'transparent',
+                          cursor: 'pointer',
+                        }}
+                        onMouseMove={(e) => setHoverPayload({ kind: 'item', itemId: id, hideEquipHint: true, x: e.clientX, y: e.clientY })}
+                        onMouseLeave={() => setHoverPayload(null)}
+                        onClick={() => {
+                          soundEngine.play('ui_click');
+                          mutateSelected((u) => ({ ...u, items: u.items.filter((_, k) => k !== idx) }));
+                        }}
+                      >
+                        <ItemIcon itemId={id} size={32} />
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 4 }}>
+              <div style={{ fontSize: 10, color: 'var(--text-dim)', marginBottom: 5 }}>
+                悬停图标查看法宝详情与推荐职业，点击立即穿戴：
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 5 }}>
                 {[...CRAFTED_ITEMS, ...EMBLEM_ITEMS].map((it) => {
                   const guide = getItemHumanGuide(it.id);
                   const firstRole = guide.roles[0];
@@ -439,11 +468,14 @@ export const SandboxView: React.FC<SandboxViewProps> = ({ settings, onUpdateSett
                       className="btn btn-sm"
                       disabled={selectedUnit.items.length >= 3}
                       style={{
-                        fontSize: 10,
-                        padding: '3px 5px',
-                        borderLeft: `3px solid ${it.color}`,
-                        justifyContent: 'space-between',
-                        gap: 3,
+                        padding: 3,
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: 2,
+                        position: 'relative',
+                        borderColor: firstRole ? ROLE_TAG_STYLE[firstRole].border : undefined,
                       }}
                       onMouseMove={(e) => setHoverPayload({ kind: 'item', itemId: it.id, hideEquipHint: true, x: e.clientX, y: e.clientY })}
                       onMouseLeave={() => setHoverPayload(null)}
@@ -452,20 +484,17 @@ export const SandboxView: React.FC<SandboxViewProps> = ({ settings, onUpdateSett
                         mutateSelected((u) => (u.items.length < 3 ? { ...u, items: [...u.items, it.id] } : u));
                       }}
                     >
-                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{it.name}</span>
+                      <ItemIcon itemId={it.id} size={34} />
                       {firstRole && (
                         <span
                           style={{
-                            fontSize: 9,
-                            padding: '0 3px',
-                            borderRadius: 3,
-                            color: ROLE_TAG_STYLE[firstRole].color,
-                            background: ROLE_TAG_STYLE[firstRole].bg,
-                            flexShrink: 0,
+                            width: '100%',
+                            height: 3,
+                            borderRadius: 2,
+                            background: ROLE_TAG_STYLE[firstRole].color,
+                            opacity: 0.85,
                           }}
-                        >
-                          {firstRole}
-                        </span>
+                        />
                       )}
                     </button>
                   );

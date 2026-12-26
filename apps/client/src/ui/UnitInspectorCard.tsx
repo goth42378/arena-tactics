@@ -3,6 +3,7 @@ import type { UnitInstance } from '@arena/shared';
 import { CHAMPION_BY_ID, ITEM_BY_ID, TRAIT_BY_ID } from '@arena/content';
 import { COST_COLORS } from '../state/settings';
 import { ChampionArt } from './ChampionArt';
+import { ItemIcon } from './ItemIcon';
 import { computeDisplayUnitStats } from './FloatingTooltip';
 import { ROLE_TAG_STYLE, getItemHumanGuide } from './itemTags';
 
@@ -87,26 +88,32 @@ export const UnitInspectorCard: React.FC<UnitInspectorCardProps> = ({ unit, team
                   borderRadius: 5,
                   background: 'rgba(15, 23, 42, 0.88)',
                   borderLeft: `3px solid ${it?.color ?? '#94a3b8'}`,
+                  display: 'flex',
+                  alignItems: 'flex-start',
+                  gap: 6,
                 }}
               >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap', marginBottom: 1 }}>
-                  <b style={{ color: '#fef08a' }}>{it?.name ?? iid}</b>
-                  {guide.roles.slice(0, 2).map((r) => (
-                    <span
-                      key={r}
-                      style={{
-                        fontSize: 9,
-                        padding: '0 4px',
-                        borderRadius: 3,
-                        color: ROLE_TAG_STYLE[r].color,
-                        background: ROLE_TAG_STYLE[r].bg,
-                      }}
-                    >
-                      {r}
-                    </span>
-                  ))}
+                <ItemIcon itemId={iid} size={26} />
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap', marginBottom: 1 }}>
+                    <b style={{ color: '#fef08a' }}>{it?.name ?? iid}</b>
+                    {guide.roles.slice(0, 2).map((r) => (
+                      <span
+                        key={r}
+                        style={{
+                          fontSize: 9,
+                          padding: '0 4px',
+                          borderRadius: 3,
+                          color: ROLE_TAG_STYLE[r].color,
+                          background: ROLE_TAG_STYLE[r].bg,
+                        }}
+                      >
+                        {r}
+                      </span>
+                    ))}
+                  </div>
+                  <div style={{ color: '#cbd5e1' }}>{it?.description}</div>
                 </div>
-                <div style={{ color: '#cbd5e1' }}>{it?.description}</div>
               </div>
             );
           })}

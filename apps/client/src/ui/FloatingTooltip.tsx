@@ -11,6 +11,7 @@ import {
 } from '@arena/content';
 import { COST_COLORS } from '../state/settings';
 import { ChampionArt } from './ChampionArt';
+import { ItemIcon } from './ItemIcon';
 import { ROLE_TAG_STYLE, getItemHumanGuide } from './itemTags';
 
 export interface LiveCombatUnitStats {
@@ -203,30 +204,36 @@ export const FloatingTooltip: React.FC<FloatingTooltipProps> = ({ payload }) => 
                   key={`${iid}_${idx}`}
                   style={{
                     fontSize: 10,
-                    padding: '3px 6px',
+                    padding: '4px 6px',
                     borderRadius: 5,
                     background: 'rgba(15, 23, 42, 0.88)',
                     borderLeft: `3px solid ${it?.color ?? '#94a3b8'}`,
+                    display: 'flex',
+                    alignItems: 'flex-start',
+                    gap: 6,
                   }}
                 >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
-                    <b style={{ color: '#fef08a' }}>{it?.name ?? iid}</b>
-                    {guide.roles.slice(0, 2).map((r) => (
-                      <span
-                        key={r}
-                        style={{
-                          fontSize: 9,
-                          padding: '0 4px',
-                          borderRadius: 3,
-                          color: ROLE_TAG_STYLE[r].color,
-                          background: ROLE_TAG_STYLE[r].bg,
-                        }}
-                      >
-                        {r}
-                      </span>
-                    ))}
+                  <ItemIcon itemId={iid} size={24} />
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
+                      <b style={{ color: '#fef08a' }}>{it?.name ?? iid}</b>
+                      {guide.roles.slice(0, 2).map((r) => (
+                        <span
+                          key={r}
+                          style={{
+                            fontSize: 9,
+                            padding: '0 4px',
+                            borderRadius: 3,
+                            color: ROLE_TAG_STYLE[r].color,
+                            background: ROLE_TAG_STYLE[r].bg,
+                          }}
+                        >
+                          {r}
+                        </span>
+                      ))}
+                    </div>
+                    {it && <div style={{ color: '#cbd5e1', marginTop: 1 }}>{it.description}</div>}
                   </div>
-                  {it && <div style={{ color: '#cbd5e1', marginTop: 1 }}>{it.description}</div>}
                 </div>
               );
             })}
@@ -283,34 +290,44 @@ export const FloatingTooltip: React.FC<FloatingTooltipProps> = ({ payload }) => 
     const guide = getItemHumanGuide(it.id);
     return (
       <div style={{ ...style, borderColor: it.color }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 5 }}>
-          <b style={{ color: '#fef08a', fontSize: 14 }}>{it.name}</b>
-          <span className="pill">
-            {it.kind === 'component' ? '基础散件' : it.kind === 'emblem' ? '羁绊纹章' : it.kind === 'consumable' ? '消耗品' : '合成成装'}
-          </span>
-        </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap', marginBottom: 6 }}>
-          <span style={{ fontSize: 10, color: 'var(--text-dim)' }}>推荐：</span>
-          {guide.roles.map((r) => (
-            <span
-              key={r}
-              style={{
-                fontSize: 10,
-                fontWeight: 700,
-                padding: '1px 6px',
-                borderRadius: 4,
-                color: ROLE_TAG_STYLE[r].color,
-                background: ROLE_TAG_STYLE[r].bg,
-                border: `1px solid ${ROLE_TAG_STYLE[r].border}`,
-              }}
-            >
-              {r}
-            </span>
-          ))}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
+          <ItemIcon itemId={it.id} size={38} />
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+              <b style={{ color: '#fef08a', fontSize: 14 }}>{it.name}</b>
+              <span className="pill">
+                {it.kind === 'component' ? '基础灵材' : it.kind === 'emblem' ? '阵营法印' : it.kind === 'consumable' ? '消耗法器' : '神兵法宝'}
+              </span>
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap', marginTop: 3 }}>
+              <span style={{ fontSize: 10, color: 'var(--text-dim)' }}>推荐：</span>
+              {guide.roles.map((r) => (
+                <span
+                  key={r}
+                  style={{
+                    fontSize: 10,
+                    fontWeight: 700,
+                    padding: '1px 5px',
+                    borderRadius: 4,
+                    color: ROLE_TAG_STYLE[r].color,
+                    background: ROLE_TAG_STYLE[r].bg,
+                    border: `1px solid ${ROLE_TAG_STYLE[r].border}`,
+                  }}
+                >
+                  {r}
+                </span>
+              ))}
+            </div>
+          </div>
         </div>
         {it.recipe && (
-          <div style={{ fontSize: 11, color: 'var(--cyan)', marginBottom: 4 }}>
-            合成：{ITEM_BY_ID[it.recipe[0]]?.name} + {ITEM_BY_ID[it.recipe[1]]?.name}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 11, color: 'var(--cyan)', marginBottom: 5 }}>
+            <span>合成：</span>
+            <ItemIcon itemId={it.recipe[0]} size={20} />
+            <span>{ITEM_BY_ID[it.recipe[0]]?.name}</span>
+            <span>+</span>
+            <ItemIcon itemId={it.recipe[1]} size={20} />
+            <span>{ITEM_BY_ID[it.recipe[1]]?.name}</span>
           </div>
         )}
         <div style={{ fontSize: 12, color: '#e2e8f0', marginBottom: 5 }}>{it.description}</div>

@@ -11,6 +11,7 @@ import {
 } from '@arena/content';
 import { COST_COLORS } from '../state/settings';
 import { ChampionArt } from './ChampionArt';
+import { ItemIcon } from './ItemIcon';
 import { FloatingTooltip, HoverPayload } from './FloatingTooltip';
 import { ALL_ITEM_ROLE_FILTERS, ItemRoleTag, ROLE_TAG_STYLE, getItemHumanGuide } from './itemTags';
 
@@ -188,40 +189,53 @@ export const CodexModal: React.FC<CodexModalProps> = ({ onClose }) => {
         )}
 
         {tab === 'items' && (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(255px, 1fr))', gap: 8 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(270px, 1fr))', gap: 8 }}>
             {filteredItems.map((it) => {
               const guide = getItemHumanGuide(it.id);
               return (
-                <div key={it.id} className="panel" style={{ padding: 10, borderLeft: `4px solid ${it.color}` }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                    <b style={{ color: '#fef08a' }}>{it.name}</b>
-                    <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
-                      {guide.roles.map((role) => (
-                        <span
-                          key={role}
-                          style={{
-                            fontSize: 10,
-                            fontWeight: 700,
-                            padding: '1px 5px',
-                            borderRadius: 4,
-                            color: ROLE_TAG_STYLE[role].color,
-                            background: ROLE_TAG_STYLE[role].bg,
-                            border: `1px solid ${ROLE_TAG_STYLE[role].border}`,
-                          }}
-                        >
-                          {role}
+                <div
+                  key={it.id}
+                  className="panel"
+                  style={{ padding: 10, borderLeft: `4px solid ${it.color}`, display: 'flex', gap: 10, alignItems: 'flex-start' }}
+                  onMouseMove={(e) => setHoverPayload({ kind: 'item', itemId: it.id, hideEquipHint: true, x: e.clientX, y: e.clientY })}
+                  onMouseLeave={() => setHoverPayload(null)}
+                >
+                  <ItemIcon itemId={it.id} size={42} />
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                      <b style={{ color: '#fef08a' }}>{it.name}</b>
+                      <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                        {guide.roles.map((role) => (
+                          <span
+                            key={role}
+                            style={{
+                              fontSize: 10,
+                              fontWeight: 700,
+                              padding: '1px 5px',
+                              borderRadius: 4,
+                              color: ROLE_TAG_STYLE[role].color,
+                              background: ROLE_TAG_STYLE[role].bg,
+                              border: `1px solid ${ROLE_TAG_STYLE[role].border}`,
+                            }}
+                          >
+                            {role}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                    {it.recipe && (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 11, color: 'var(--cyan)', margin: '4px 0' }}>
+                        <ItemIcon itemId={it.recipe[0]} size={18} />
+                        <span>+</span>
+                        <ItemIcon itemId={it.recipe[1]} size={18} />
+                        <span style={{ color: 'var(--text-dim)', fontSize: 10 }}>
+                          ({BASE_COMPONENTS.find((b) => b.id === it.recipe![0])?.name}+{BASE_COMPONENTS.find((b) => b.id === it.recipe![1])?.name})
                         </span>
-                      ))}
-                    </div>
+                      </div>
+                    )}
+                    <div style={{ fontSize: 11, color: '#cbd5e1', lineHeight: 1.4 }}>{it.description}</div>
+                    <div style={{ fontSize: 10, color: '#a5f3fc', marginTop: 4 }}>建议：{guide.tip}</div>
                   </div>
-                  {it.recipe && (
-                    <div style={{ fontSize: 11, color: 'var(--cyan)', margin: '3px 0' }}>
-                      合成：{BASE_COMPONENTS.find((b) => b.id === it.recipe![0])?.name} +{' '}
-                      {BASE_COMPONENTS.find((b) => b.id === it.recipe![1])?.name}
-                    </div>
-                  )}
-                  <div style={{ fontSize: 11, color: '#cbd5e1', lineHeight: 1.4 }}>{it.description}</div>
-                  <div style={{ fontSize: 10, color: '#a5f3fc', marginTop: 4 }}>建议：{guide.tip}</div>
                 </div>
               );
             })}
@@ -233,7 +247,7 @@ export const CodexModal: React.FC<CodexModalProps> = ({ onClose }) => {
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 11 }}>
               <thead>
                 <tr>
-                  <th style={{ padding: 6, border: '1px solid var(--border-subtle)' }}>散件</th>
+                  <th style={{ padding: 6, border: '1px solid var(--border-subtle)', color: 'var(--text-dim)' }}>灵材</th>
                   {BASE_COMPONENTS.map((c) => (
                     <th
                       key={c.id}
@@ -241,7 +255,10 @@ export const CodexModal: React.FC<CodexModalProps> = ({ onClose }) => {
                       onMouseMove={(e) => setHoverPayload({ kind: 'item', itemId: c.id, hideEquipHint: true, x: e.clientX, y: e.clientY })}
                       onMouseLeave={() => setHoverPayload(null)}
                     >
-                      {c.name}
+                      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2 }}>
+                        <ItemIcon itemId={c.id} size={28} />
+                        <span style={{ fontSize: 10 }}>{c.name}</span>
+                      </div>
                     </th>
                   ))}
                 </tr>
@@ -254,7 +271,10 @@ export const CodexModal: React.FC<CodexModalProps> = ({ onClose }) => {
                       onMouseMove={(e) => setHoverPayload({ kind: 'item', itemId: r.id, hideEquipHint: true, x: e.clientX, y: e.clientY })}
                       onMouseLeave={() => setHoverPayload(null)}
                     >
-                      {r.name}
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+                        <ItemIcon itemId={r.id} size={26} />
+                        <span>{r.name}</span>
+                      </div>
                     </td>
                     {BASE_COMPONENTS.map((c) => {
                       const crafted = combineComponents(r.id, c.id);
@@ -278,38 +298,42 @@ export const CodexModal: React.FC<CodexModalProps> = ({ onClose }) => {
                           }}
                           onMouseLeave={() => setHoverPayload(null)}
                           style={{
-                            padding: '5px 6px',
+                            padding: '5px 4px',
                             border: '1px solid var(--border-subtle)',
                             background: cellBg,
-                            opacity: dimmed ? 0.24 : 1,
+                            opacity: dimmed ? 0.22 : 1,
                             cursor: crafted ? 'help' : 'default',
-                            verticalAlign: 'top',
+                            verticalAlign: 'middle',
                             transition: 'opacity 0.14s ease, background 0.14s ease',
                           }}
                         >
-                          <div style={{ fontWeight: 600, color: '#f1f5f9', lineHeight: 1.25 }}>
-                            {crafted?.name ?? '-'}
-                          </div>
-                          {guide && (
-                            <div style={{ display: 'flex', gap: 3, flexWrap: 'wrap', marginTop: 3 }}>
-                              {guide.roles.slice(0, 2).map((role) => (
-                                <span
-                                  key={role}
-                                  style={{
-                                    fontSize: 9,
-                                    fontWeight: 700,
-                                    padding: '0px 4px',
-                                    borderRadius: 3,
-                                    lineHeight: 1.35,
-                                    color: ROLE_TAG_STYLE[role].color,
-                                    background: ROLE_TAG_STYLE[role].bg,
-                                    border: `1px solid ${primaryRole === role ? ROLE_TAG_STYLE[role].border : 'transparent'}`,
-                                  }}
-                                >
-                                  {role}
-                                </span>
-                              ))}
+                          {crafted ? (
+                            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 3 }}>
+                              <ItemIcon itemId={crafted.id} size={32} />
+                              {guide && (
+                                <div style={{ display: 'flex', gap: 2, flexWrap: 'wrap', justifyContent: 'center' }}>
+                                  {guide.roles.slice(0, 2).map((role) => (
+                                    <span
+                                      key={role}
+                                      style={{
+                                        fontSize: 9,
+                                        fontWeight: 700,
+                                        padding: '0px 3px',
+                                        borderRadius: 3,
+                                        lineHeight: 1.3,
+                                        color: ROLE_TAG_STYLE[role].color,
+                                        background: ROLE_TAG_STYLE[role].bg,
+                                        border: `1px solid ${primaryRole === role ? ROLE_TAG_STYLE[role].border : 'transparent'}`,
+                                      }}
+                                    >
+                                      {role}
+                                    </span>
+                                  ))}
+                                </div>
+                              )}
                             </div>
+                          ) : (
+                            '-'
                           )}
                         </td>
                       );

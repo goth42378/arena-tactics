@@ -12,6 +12,9 @@
   - 500/500 games completed cleanly (**100% pool conservation**, **0 failures**, **0 rejected external AI actions**).
   - High-Elo faction diversity entropy rose **`0.74 → 0.83`** (built-in **`0.84 → 0.88`**); High-Elo 8-seat max deviation dropped **`0.70 → 0.20`**; Stage 2–3 overtime rate halved (**`19.4% → 9.45%`**).
   - All 7 four-cost heroes compressed into a **0.29-placement band** (`4.30–4.59`) in High-Elo; `财神宝阁(2)` jumped `6.29 → 4.68`, `狮驼魔域(2)` `5.40 → 4.55`, `天庭神将(2)` `5.19 → 4.53`, `土行孙` normalized `3.98 → 4.52`, and `开山巨斧` / `散修大能` / `点将封神` / `佛光普照` / `瑶池甘露` all moved out of anomaly watchlists.
+- **56 Hand-Crafted 16×16 Pixel-Art Item Icons (`apps/client/src/art/itemSprites*.ts`, `ItemIcon.tsx`)**:
+  - Replaced text-abbreviated item chips and colored dots across the entire game with **56 100% unique 16×16 hand-crafted pixel-art icons** covering all 8 components (`玄铁/仙羽/灵珠/玉露/金甲/仙绫/蟠桃/妖爪`), 36 sacred artifacts (`定海神针/风火轮/打神鞭/三尖两刃刀/混天绫/九齿钉耙/诛仙剑/芭蕉扇/太极图/玲珑宝塔/玉净瓶/东皇混沌钟/杏黄旗/乾坤圈/紧箍清心带/九千年蟠桃/开山巨斧` etc.), 10 emblems, and 2 consumables (`解宝符/炼宝炉`).
+  - Wired icon rendering across the 8×7 hex arena units (`ArenaCanvas.tsx` crisp 15×15 pixel item frames below every hero), Solo bottom item tray & drag-combine preview & bench pips (`GameView.tsx`), 8×8 Codex Recipe Matrix & Item List (`CodexModal.tsx`), Hover Tooltips & Right-Click Unit Inspector (`FloatingTooltip.tsx`, `UnitInspectorCard.tsx`), AI Spectator / Replay dock (`SpectatorBottomDock.tsx`), Sandbox icon-grid picker (`SandboxView.tsx`), and Auction lot cards (`AuctionModal.tsx`).
 
 ## [0.3.0] - 2026-12-26 (`theme/xiyou-fengshen`, rules `s1-xiyou-v0.3.0`)
 ### Theme & Roster Overhaul — 《弈境：封神西游》东方神话赛季

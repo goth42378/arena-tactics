@@ -26,6 +26,7 @@ import { AudioQuickButtons } from '../ui/AudioQuickButtons';
 import { AuctionModal } from '../ui/AuctionModal';
 import { AugmentModal } from '../ui/AugmentModal';
 import { ChampionArt } from '../ui/ChampionArt';
+import { ItemIcon } from '../ui/ItemIcon';
 import { CombatStatsDrawer } from '../ui/CombatStatsDrawer';
 import { FloatingTooltip, HoverPayload, computeDisplayUnitStats } from '../ui/FloatingTooltip';
 
@@ -1072,8 +1073,23 @@ export const GameView: React.FC<GameViewProps> = ({
                         {u.items.map((iid, idx) => {
                           const it = ITEM_BY_ID[iid];
                           return (
-                            <div key={`${iid}_${idx}`} style={{ fontSize: 10, padding: '3px 6px', borderRadius: 5, background: 'rgba(15,23,42,0.85)', borderLeft: `3px solid ${it?.color}` }}>
-                              <b style={{ color: '#fef08a' }}>{it?.name ?? iid}</b>：{it?.description}
+                            <div
+                              key={`${iid}_${idx}`}
+                              style={{
+                                fontSize: 10,
+                                padding: '4px 6px',
+                                borderRadius: 5,
+                                background: 'rgba(15,23,42,0.85)',
+                                borderLeft: `3px solid ${it?.color}`,
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: 6,
+                              }}
+                            >
+                              <ItemIcon itemId={iid} size={24} />
+                              <div style={{ flex: 1, minWidth: 0 }}>
+                                <b style={{ color: '#fef08a' }}>{it?.name ?? iid}</b>：{it?.description}
+                              </div>
                             </div>
                           );
                         })}
@@ -1084,20 +1100,30 @@ export const GameView: React.FC<GameViewProps> = ({
                     )}
                     {inspectedUnitLive.isOwn && humanInternal.itemsInventory.length > 0 && (
                       <div style={{ marginBottom: 6 }}>
-                        <div style={{ fontSize: 10, color: 'var(--gold)', marginBottom: 3 }}>快捷穿戴装备：</div>
-                        <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                        <div style={{ fontSize: 10, color: 'var(--gold)', marginBottom: 4 }}>点击法宝图标快捷穿戴：</div>
+                        <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
                           {humanInternal.itemsInventory.map((iid, iIdx) => {
-                            const it = ITEM_BY_ID[iid];
-                            const preview = getCombinePreview(iIdx, u);
+                            const existingComp = isComponent(iid) ? u.items.find((x) => isComponent(x)) : undefined;
+                            const crafted = existingComp ? combineComponents(existingComp, iid) : null;
                             return (
                               <button
                                 key={`${iid}_${iIdx}`}
                                 className="btn btn-sm"
-                                style={{ fontSize: 10, padding: '2px 6px', borderColor: it?.color }}
+                                style={{
+                                  padding: 2,
+                                  position: 'relative',
+                                  borderColor: crafted ? '#34d399' : undefined,
+                                }}
+                                onMouseMove={(e) => setHoverPayload({ kind: 'item', itemId: iid, x: e.clientX, y: e.clientY })}
+                                onMouseLeave={() => setHoverPayload(null)}
                                 onClick={() => handleEquipOrConsume(iIdx, u.instanceId)}
                               >
-                                {it?.name}
-                                {preview ? ` (${preview})` : ''}
+                                <ItemIcon itemId={iid} size={30} highlightColor={crafted ? '#34d399' : undefined} />
+                                {crafted && (
+                                  <span style={{ position: 'absolute', right: -4, bottom: -4, pointerEvents: 'none' }}>
+                                    <ItemIcon itemId={crafted.id} size={16} highlightColor="#34d399" />
+                                  </span>
+                                )}
                               </button>
                             );
                           })}
@@ -1242,25 +1268,31 @@ export const GameView: React.FC<GameViewProps> = ({
                     onMouseLeave={() => setHoverPayload(null)}
                     className={`item-chip ${selectedItemIndex === idx || Boolean(trayCombine) ? 'selected' : ''}`}
                     style={{
-                      borderColor: trayCombine ? '#34d399' : it?.color ?? '#94a3b8',
+                      borderColor: trayCombine ? '#34d399' : 'transparent',
                       opacity: isBeingDragged ? 0.35 : 1,
                       touchAction: 'none',
+                      position: 'relative',
                     }}
                   >
-                    <span style={{ color: it?.color ?? '#f8fafc', fontWeight: 800, lineHeight: 1.1 }}>
-                      {(it?.name ?? iid).slice(0, 4)}
-                    </span>
-                    <span style={{ fontSize: 9, color: trayCombine ? '#34d399' : 'var(--text-dim)', fontWeight: trayCombine ? 800 : 400 }}>
-                      {trayCombine
-                        ? `→${trayCombine.name.slice(0, 3)}`
-                        : it?.kind === 'component'
-                          ? '散件'
-                          : it?.kind === 'emblem'
-                            ? '纹章'
-                            : it?.kind === 'consumable'
-                              ? '消耗'
-                              : '成装'}
-                    </span>
+                    <ItemIcon
+                      itemId={iid}
+                      size={40}
+                      highlightColor={trayCombine ? '#34d399' : selectedItemIndex === idx ? '#fde047' : undefined}
+                    />
+                    {trayCombine && (
+                      <span
+                        style={{
+                          position: 'absolute',
+                          right: -3,
+                          bottom: -3,
+                          borderRadius: 4,
+                          boxShadow: '0 2px 6px rgba(0,0,0,0.85)',
+                          pointerEvents: 'none',
+                        }}
+                      >
+                        <ItemIcon itemId={trayCombine.id} size={19} highlightColor="#34d399" />
+                      </span>
+                    )}
                   </div>
                 );
               })
@@ -1347,12 +1379,18 @@ export const GameView: React.FC<GameViewProps> = ({
                   {unit && def ? (
                     <div style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '0 3px', width: '100%' }}>
                       <ChampionArt championId={def.id} size={34} star={unit.star} />
-                      <div style={{ minWidth: 0, overflow: 'hidden' }}>
+                      <div style={{ minWidth: 0, overflow: 'hidden', flex: 1 }}>
                         <div style={{ fontSize: 10, fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                           {def.name}
                         </div>
                         {combineHint ? (
                           <div style={{ fontSize: 9, color: '#34d399', fontWeight: 700 }}>可合成!</div>
+                        ) : unit.items.length > 0 ? (
+                          <div style={{ display: 'flex', gap: 1, marginTop: 1 }}>
+                            {unit.items.map((iid, ii) => (
+                              <ItemIcon key={`${iid}_${ii}`} itemId={iid} size={14} />
+                            ))}
+                          </div>
                         ) : (
                           <div style={{ fontSize: 9, color: 'var(--text-dim)' }}>{def.cost}g</div>
                         )}
@@ -1596,8 +1634,8 @@ export const GameView: React.FC<GameViewProps> = ({
         >
           {pointerDrag.kind === 'item' ? (
             (() => {
-              const it = ITEM_BY_ID[pointerDrag.itemId];
               let previewText: string | null = null;
+              let previewCraftedId: string | null = null;
               const els = document.elementsFromPoint(pointerDrag.x, pointerDrag.y);
               for (const el of els) {
                 const oi = el.getAttribute('data-item-index');
@@ -1605,7 +1643,10 @@ export const GameView: React.FC<GameViewProps> = ({
                   const otherId = humanInternal.itemsInventory[Number(oi)];
                   if (otherId && isComponent(pointerDrag.itemId) && isComponent(otherId)) {
                     const crafted = combineComponents(pointerDrag.itemId, otherId);
-                    if (crafted) previewText = `松手合成：${crafted.name}`;
+                    if (crafted) {
+                      previewText = `松手合成：${crafted.name}`;
+                      previewCraftedId = crafted.id;
+                    }
                   }
                   break;
                 }
@@ -1615,6 +1656,7 @@ export const GameView: React.FC<GameViewProps> = ({
                   if (bu) {
                     const existingComp = isComponent(pointerDrag.itemId) ? bu.items.find((x) => isComponent(x)) : undefined;
                     const crafted = existingComp ? combineComponents(existingComp, pointerDrag.itemId) : null;
+                    if (crafted) previewCraftedId = crafted.id;
                     previewText = crafted
                       ? `合成→${crafted.name}`
                       : `穿戴给 ${CHAMPION_BY_ID[bu.championId]?.name ?? ''}`;
@@ -1628,6 +1670,7 @@ export const GameView: React.FC<GameViewProps> = ({
                   const fu = hit.friendlyUnit;
                   const existingComp = isComponent(pointerDrag.itemId) ? fu.items.find((x) => isComponent(x)) : undefined;
                   const crafted = existingComp ? combineComponents(existingComp, pointerDrag.itemId) : null;
+                  if (crafted) previewCraftedId = crafted.id;
                   previewText = crafted
                     ? `合成→${crafted.name}`
                     : `穿戴给 ${CHAMPION_BY_ID[fu.championId]?.name ?? ''}`;
@@ -1636,20 +1679,20 @@ export const GameView: React.FC<GameViewProps> = ({
               return (
                 <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
                   <div
-                    className="item-chip selected"
                     style={{
-                      borderColor: it?.color ?? '#fde047',
-                      boxShadow: '0 8px 24px rgba(0,0,0,0.75)',
+                      boxShadow: '0 8px 24px rgba(0,0,0,0.8)',
                       transform: 'scale(1.12)',
+                      borderRadius: 7,
                     }}
                   >
-                    <span style={{ color: it?.color ?? '#f8fafc', fontWeight: 800 }}>
-                      {(it?.name ?? pointerDrag.itemId).slice(0, 4)}
-                    </span>
+                    <ItemIcon itemId={pointerDrag.itemId} size={44} highlightColor={previewCraftedId ? '#34d399' : '#fde047'} />
                   </div>
                   {previewText && (
                     <div
                       style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 5,
                         padding: '3px 8px',
                         borderRadius: 6,
                         background: 'rgba(16, 185, 129, 0.96)',
@@ -1660,7 +1703,8 @@ export const GameView: React.FC<GameViewProps> = ({
                         boxShadow: '0 4px 12px rgba(0,0,0,0.6)',
                       }}
                     >
-                      {previewText}
+                      {previewCraftedId && <ItemIcon itemId={previewCraftedId} size={18} highlightColor="#05080f" />}
+                      <span>{previewText}</span>
                     </div>
                   )}
                 </div>
