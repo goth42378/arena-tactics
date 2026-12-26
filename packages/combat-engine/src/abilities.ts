@@ -295,7 +295,7 @@ export function executeChampionAbility(unit: CombatUnit, primaryTarget: CombatUn
       for (const e of enemies) {
         if (hexDistance(unit.pos, e.pos) <= 2) {
           host.dealDamage(unit, e, v1 * apMult * castBoost, 'magic', { isAbility: true, label: '呼风唤雨' });
-          host.applyStun(unit, e, 1.75);
+          host.applyStun(unit, e, 1.5);
         }
       }
       for (const a of allies) {

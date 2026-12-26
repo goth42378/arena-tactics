@@ -45,9 +45,9 @@ export const FACTION_TRAITS: TraitDefinition[] = [
     color: '#a855f7',
     description: '锁定敌方生命比例最低(相同时取有效生命最低)单位为猎物，狮驼群妖对其造成额外嗜血伤害。',
     breakpoints: [
-      { count: 2, summary: '对猎物伤害+24%', params: { preyDmgAmp: 0.24, killHealPct: 0, killAsBonus: 0, killDodge: 0, remark: 0 } },
-      { count: 3, summary: '对猎物+36%；猎物阵亡时参与者回22%生命', params: { preyDmgAmp: 0.36, killHealPct: 0.22, killAsBonus: 0, killDodge: 0, remark: 1 } },
-      { count: 5, summary: '对猎物+55%；击杀回28%血并获4秒+48%攻速与38%闪避且重标猎物', params: { preyDmgAmp: 0.55, killHealPct: 0.28, killAsBonus: 0.48, killDodge: 0.38, remark: 1 } },
+      { count: 2, summary: '对猎物伤害+28%，猎物阵亡自动重标下一名残血敌军', params: { preyDmgAmp: 0.28, killHealPct: 0, killAsBonus: 0, killDodge: 0, remark: 1 } },
+      { count: 3, summary: '对猎物+42%；猎物阵亡时参与者回22%生命', params: { preyDmgAmp: 0.42, killHealPct: 0.22, killAsBonus: 0, killDodge: 0, remark: 1 } },
+      { count: 5, summary: '对猎物+62%；击杀回28%血并获4秒+48%攻速与38%闪避且重标猎物', params: { preyDmgAmp: 0.62, killHealPct: 0.28, killAsBonus: 0.48, killDodge: 0.38, remark: 1 } },
     ],
   },
   {
@@ -69,8 +69,8 @@ export const FACTION_TRAITS: TraitDefinition[] = [
     color: '#06b6d4',
     description: '依据与目标的六边形距离获得天威增伤(最多5层)，高档持续锁敌叠加破甲。',
     breakpoints: [
-      { count: 2, summary: '每距目标1格伤害+5%(最多5层=+25%)', params: { dmgPerHex: 0.05, maxHexStacks: 5, focusShredPerHit: 0, maxFocusShred: 0 } },
-      { count: 4, summary: '每格+9%(最多45%)；连续攻击同目标每次+8%破甲(最多40%)', params: { dmgPerHex: 0.09, maxHexStacks: 5, focusShredPerHit: 0.08, maxFocusShred: 0.40 } },
+      { count: 2, summary: '每距目标1格伤害+6%(最多5层=+30%)', params: { dmgPerHex: 0.06, maxHexStacks: 5, focusShredPerHit: 0, maxFocusShred: 0 } },
+      { count: 4, summary: '每格+10%(最多50%)；连续攻击同目标每次+8%破甲(最多40%)', params: { dmgPerHex: 0.10, maxHexStacks: 5, focusShredPerHit: 0.08, maxFocusShred: 0.40 } },
     ],
   },
   {
@@ -105,9 +105,9 @@ export const CLASS_TRAITS: TraitDefinition[] = [
     color: '#64748b',
     description: '金刚单位获得高额护甲与法抗，高档获得金刚不坏减伤。',
     breakpoints: [
-      { count: 2, summary: '+20护甲与魔抗', params: { armor: 20, mr: 20, dmgReduction: 0 } },
-      { count: 4, summary: '+55护甲与魔抗', params: { armor: 55, mr: 55, dmgReduction: 0 } },
-      { count: 6, summary: '+95护甲与魔抗，16%全伤害减免', params: { armor: 95, mr: 95, dmgReduction: 0.16 } },
+      { count: 2, summary: '+16护甲与魔抗', params: { armor: 16, mr: 16, dmgReduction: 0 } },
+      { count: 4, summary: '+44护甲与魔抗', params: { armor: 44, mr: 44, dmgReduction: 0 } },
+      { count: 6, summary: '+88护甲与魔抗，18%全伤害减免', params: { armor: 88, mr: 88, dmgReduction: 0.18 } },
     ],
   },
   {
@@ -129,9 +129,9 @@ export const CLASS_TRAITS: TraitDefinition[] = [
     color: '#f97316',
     description: '武圣获得攻击速度与全能吸血。',
     breakpoints: [
-      { count: 2, summary: '+20%攻速', params: { asBonus: 0.20, omnivamp: 0 } },
-      { count: 4, summary: '+52%攻速，+16%全能吸血', params: { asBonus: 0.52, omnivamp: 0.16 } },
-      { count: 6, summary: '+85%攻速，+25%全能吸血', params: { asBonus: 0.85, omnivamp: 0.25 } },
+      { count: 2, summary: '+24%攻速，+8%全能吸血', params: { asBonus: 0.24, omnivamp: 0.08 } },
+      { count: 4, summary: '+58%攻速，+18%全能吸血', params: { asBonus: 0.58, omnivamp: 0.18 } },
+      { count: 6, summary: '+95%攻速，+28%全能吸血', params: { asBonus: 0.95, omnivamp: 0.28 } },
     ],
   },
   {
@@ -141,9 +141,9 @@ export const CLASS_TRAITS: TraitDefinition[] = [
     color: '#14b8a6',
     description: '神射提升攻击速度并在周期性攻击时触发追加神箭/法光。',
     breakpoints: [
-      { count: 2, summary: '+15%攻速', params: { asBonus: 0.15, extraShotEvery: 0 } },
-      { count: 4, summary: '+32%攻速，每第4次攻击追加一次射击(90%伤害)', params: { asBonus: 0.32, extraShotEvery: 4, extraShotMult: 0.90 } },
-      { count: 6, summary: '+50%攻速，每第3次攻击追加一次射击(105%伤害)', params: { asBonus: 0.50, extraShotEvery: 3, extraShotMult: 1.05 } },
+      { count: 2, summary: '+18%攻速', params: { asBonus: 0.18, extraShotEvery: 0 } },
+      { count: 4, summary: '+36%攻速，每第4次攻击追加一次射击(95%伤害)', params: { asBonus: 0.36, extraShotEvery: 4, extraShotMult: 0.95 } },
+      { count: 6, summary: '+56%攻速，每第3次攻击追加一次射击(112%伤害)', params: { asBonus: 0.56, extraShotEvery: 3, extraShotMult: 1.12 } },
     ],
   },
   {
@@ -154,8 +154,8 @@ export const CLASS_TRAITS: TraitDefinition[] = [
     description: '仙法获得额外法术强度。',
     breakpoints: [
       { count: 2, summary: '+18法强', params: { ap: 18 } },
-      { count: 4, summary: '+42法强', params: { ap: 42 } },
-      { count: 6, summary: '+85法强', params: { ap: 85 } },
+      { count: 4, summary: '+38法强', params: { ap: 38 } },
+      { count: 6, summary: '+92法强', params: { ap: 92 } },
     ],
   },
   {
@@ -165,9 +165,9 @@ export const CLASS_TRAITS: TraitDefinition[] = [
     color: '#9333ea',
     description: '魅影获得暴击率、暴击伤害并在高档击杀加速。',
     breakpoints: [
-      { count: 2, summary: '+20%暴击率', params: { critChance: 0.20, critMult: 0, killAsBonus: 0 } },
-      { count: 4, summary: '+40%暴击率，+35%暴击伤害', params: { critChance: 0.40, critMult: 0.35, killAsBonus: 0 } },
-      { count: 6, summary: '+60%暴击率，+55%暴击伤害，击杀获4秒+45%攻速', params: { critChance: 0.60, critMult: 0.55, killAsBonus: 0.45 } },
+      { count: 2, summary: '+25%暴击率，+12%暴击伤害', params: { critChance: 0.25, critMult: 0.12, killAsBonus: 0 } },
+      { count: 4, summary: '+45%暴击率，+38%暴击伤害', params: { critChance: 0.45, critMult: 0.38, killAsBonus: 0 } },
+      { count: 6, summary: '+65%暴击率，+60%暴击伤害，击杀获4秒+45%攻速', params: { critChance: 0.65, critMult: 0.60, killAsBonus: 0.45 } },
     ],
   },
   {
@@ -177,9 +177,9 @@ export const CLASS_TRAITS: TraitDefinition[] = [
     color: '#22c55e',
     description: '增强治疗与护盾效果，高档为全队提供慈悲甘露周期恢复。',
     breakpoints: [
-      { count: 2, summary: '治疗与护盾效果+16%', params: { healShieldAmp: 0.16, teamHealIntervalSec: 0, teamHealPct: 0 } },
-      { count: 4, summary: '治疗与护盾+32%，每5秒全队恢复4.5%最大生命', params: { healShieldAmp: 0.32, teamHealIntervalSec: 5, teamHealPct: 0.045 } },
-      { count: 6, summary: '治疗与护盾+55%，每4秒全队恢复8%最大生命', params: { healShieldAmp: 0.55, teamHealIntervalSec: 4, teamHealPct: 0.08 } },
+      { count: 2, summary: '治疗与护盾效果+14%', params: { healShieldAmp: 0.14, teamHealIntervalSec: 0, teamHealPct: 0 } },
+      { count: 4, summary: '治疗与护盾+28%，每5秒全队恢复4%最大生命', params: { healShieldAmp: 0.28, teamHealIntervalSec: 5, teamHealPct: 0.04 } },
+      { count: 6, summary: '治疗与护盾+50%，每4秒全队恢复7.5%最大生命', params: { healShieldAmp: 0.50, teamHealIntervalSec: 4, teamHealPct: 0.075 } },
     ],
   },
   {
@@ -189,9 +189,9 @@ export const CLASS_TRAITS: TraitDefinition[] = [
     color: '#c026d3',
     description: '延长施加的负面状态持续时间，高档施法破除目标护甲与魔抗。',
     breakpoints: [
-      { count: 2, summary: '负面状态持续时间+15%', params: { debuffDurAmp: 0.15, shredPct: 0, shredDurSec: 0 } },
-      { count: 4, summary: '负面持续+25%；施法削弱目标20%双抗4秒', params: { debuffDurAmp: 0.25, shredPct: 0.20, shredDurSec: 4 } },
-      { count: 6, summary: '负面持续+40%；施法削弱目标32%双抗5秒', params: { debuffDurAmp: 0.40, shredPct: 0.32, shredDurSec: 5 } },
+      { count: 2, summary: '负面状态持续时间+12%', params: { debuffDurAmp: 0.12, shredPct: 0, shredDurSec: 0 } },
+      { count: 4, summary: '负面持续+25%；施法削弱目标22%双抗4秒', params: { debuffDurAmp: 0.25, shredPct: 0.22, shredDurSec: 4 } },
+      { count: 6, summary: '负面持续+40%；施法削弱目标35%双抗5秒', params: { debuffDurAmp: 0.40, shredPct: 0.35, shredDurSec: 5 } },
     ],
   },
 ];

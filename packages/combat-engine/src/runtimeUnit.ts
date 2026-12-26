@@ -237,10 +237,9 @@ export class CombatUnit {
   }
 
   addShield(amount: number, durationSec: number, nowSec: number, idPrefix: string): number {
-    const val = Math.max(0, amount * (1 + this.healShieldAmp));
+    const val = Math.max(0, amount);
     if (val <= 0) return 0;
     this.shields.push({ id: `${idPrefix}_${nowSec.toFixed(2)}`, amount: val, expiresAt: nowSec + durationSec });
-    this.shieldingDone += val;
     return val;
   }
 
@@ -258,6 +257,17 @@ export class CombatUnit {
 
   addTimedBuff(key: string, value: number, durationSec: number, nowSec: number): void {
     this.timedBuffs.push({ key, value, expiresAt: nowSec + durationSec });
+  }
+
+  setOrRefreshTimedBuff(key: string, value: number, durationSec: number, nowSec: number): void {
+    const exp = nowSec + durationSec;
+    const existing = this.timedBuffs.find((b) => b.key === key && b.expiresAt > nowSec);
+    if (existing) {
+      existing.value = Math.max(existing.value, value);
+      existing.expiresAt = Math.max(existing.expiresAt, exp);
+    } else {
+      this.timedBuffs.push({ key, value, expiresAt: exp });
+    }
   }
 
   sumTimedBuff(key: string, nowSec: number): number {
@@ -288,7 +298,7 @@ export class CombatUnit {
       this.sumTimedBuff('as_pct', nowSec) +
       this.crimsonStacks * 0.02 +
       this.chronoAsStacks * 0.05 +
-      this.lethalTempoStacks * 0.03;
+      this.lethalTempoStacks * 0.025;
     if (this.championId === 'zhanwang') {
       const missingSteps = Math.floor(((1 - this.hp / Math.max(1, this.maxHp)) * 100) / 10);
       add += missingSteps * 0.06;
@@ -304,7 +314,7 @@ export class CombatUnit {
   getEffectiveArmor(nowSec: number, attackersTargetingSelf: number): number {
     let a = this.armor + this.sumTimedBuff('armor_flat', nowSec) + this.yanmuBarkStacks * 4;
     if (this.titanStacks >= 20) a += 25;
-    if (this.hasItem('bulwark_mantle')) a += Math.min(4, attackersTargetingSelf) * 12;
+    if (this.hasItem('bulwark_mantle')) a += Math.min(4, attackersTargetingSelf) * 10;
     if (this.sunderUntil > nowSec) a *= 1 - this.sunderPct;
     return Math.max(0, a);
   }
@@ -312,15 +322,15 @@ export class CombatUnit {
   getEffectiveMr(nowSec: number, attackersTargetingSelf: number): number {
     let m = this.mr + this.sumTimedBuff('mr_flat', nowSec) + this.yanmuBarkStacks * 4;
     if (this.titanStacks >= 20) m += 25;
-    if (this.hasItem('bulwark_mantle')) m += Math.min(4, attackersTargetingSelf) * 12;
+    if (this.hasItem('bulwark_mantle')) m += Math.min(4, attackersTargetingSelf) * 10;
     if (this.shredUntil > nowSec) m *= 1 - this.shredPct;
     return Math.max(0, m);
   }
 
   getEffectiveDamageReduction(nowSec: number, attackersTargetingSelf: number): number {
-    let dr = this.damageReduction + this.sumTimedBuff('dr_pct', nowSec);
+    let dr = this.damageReduction + this.sumTimedBuff('dr_pct', nowSec) + this.sumTimedBuff('sanctuary_dr', nowSec);
     if (this.linkDrUntil > nowSec) dr += 0.15;
-    if (this.hasItem('bulwark_mantle')) dr += Math.min(4, attackersTargetingSelf) * 0.06;
+    if (this.hasItem('bulwark_mantle')) dr += Math.min(4, attackersTargetingSelf) * 0.045;
     if (this.hasItem('ironheart_plate')) dr += this.hp > this.maxHp * 0.5 ? 0.15 : 0.08;
     return Math.min(0.75, Math.max(0, dr));
   }

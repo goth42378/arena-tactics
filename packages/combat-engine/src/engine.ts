@@ -55,8 +55,8 @@ interface TeamCombatState {
   lastFieldMedicTick: number;
 }
 
-const STAR_HP_MULT: Record<1 | 2 | 3, number> = { 1: 1.0, 2: 1.8, 3: 3.65 };
-const STAR_AD_MULT: Record<1 | 2 | 3, number> = { 1: 1.0, 2: 1.55, 3: 2.75 };
+const STAR_HP_MULT: Record<1 | 2 | 3, number> = { 1: 1.0, 2: 1.8, 3: 3.85 };
+const STAR_AD_MULT: Record<1 | 2 | 3, number> = { 1: 1.0, 2: 1.55, 3: 2.95 };
 
 export function computeBoardTraits(units: readonly UnitInstance[]): Record<string, number> {
   const seenChamps = new Set<string>();
@@ -225,7 +225,7 @@ export function simulateCombat(
         if (it.stats.omnivamp) omnivamp += it.stats.omnivamp;
         if (it.stats.damageAmp) dmgAmp += it.stats.damageAmp;
         if (it.effectId === 'item_ability_crit') canAbilityCrit = true;
-        if (it.effectId === 'item_thorns') critDmgTakenRed = Math.max(critDmgTakenRed, 0.5);
+        if (it.effectId === 'item_thorns') critDmgTakenRed = Math.max(critDmgTakenRed, 0.45);
         if (it.effectId === 'item_monolith_hp') hpMultPct += 0.08;
       }
 
@@ -283,16 +283,19 @@ export function simulateCombat(
         dmgAmp += 0.12;
       }
       if (ts.augments.has('aug_unyielding_will')) ccResist += 0.25;
+      if (ts.augments.has('aug_field_medic')) {
+        maxHp += 60;
+      }
       if (ts.augments.has('aug_lone_wolf')) {
         if (!getActiveBreakpoint(def.faction, ts.traits[def.faction] ?? 0)) {
-          hpMultPct += 0.25;
-          bonusAs += 0.25;
+          hpMultPct += 0.18;
+          bonusAs += 0.18;
         }
       }
-      if (ts.augments.has('aug_low_cost_miracle') && def.cost <= 2 && inst.star === 3) {
-        hpMultPct += 0.38;
-        ad *= 1.38;
-        ap += 38;
+      if (ts.augments.has('aug_low_cost_miracle') && def.cost <= 3 && inst.star === 3) {
+        hpMultPct += 0.42;
+        ad *= 1.42;
+        ap += 42;
       }
       if (ts.augments.has('aug_united_banners')) {
         ad += activeTraitCount * 4;
@@ -351,22 +354,24 @@ export function simulateCombat(
 
       // Start-of-combat item & augment effects
       if (u.hasItem('aegis_prism')) {
-        u.addShield(280, 6, 0, 'aegis_prism');
+        const sh = u.addShield(280, 6, 0, 'aegis_prism');
+        u.shieldingDone += sh;
         u.ap += 20;
       }
       if (u.hasItem('quicksilver_veil')) {
         u.ccImmuneUntil = 10;
       }
       if (u.hasItem('serene_cowl') && inst.row <= 1) {
-        u.armor += 25;
-        u.mr += 25;
+        u.armor += 18;
+        u.mr += 18;
       }
       if (ts.augments.has('aug_first_strike')) {
         u.addTimedBuff('dmg_amp', 0.22, 8, 0);
         u.addTimedBuff('as_pct', 0.15, 8, 0);
       }
       if (ts.augments.has('aug_aegis_blessing')) {
-        u.addShield(180, 6, 0, 'aug_aegis');
+        const sh = u.addShield(220 + Math.round(u.maxHp * 0.08), 7, 0, 'aug_aegis');
+        u.shieldingDone += sh;
       }
 
       grid.place(u.uid, pos);
@@ -639,7 +644,13 @@ export function simulateCombat(
       const ats = teamStates[attacker.team];
 
       // Damage amplification stack
-      let amp = 1 + attacker.damageAmp + attacker.sumTimedBuff('dmg_amp', nowSec) + attacker.crimsonStacks * 0.01 + attacker.lethalTempoStacks * 0.02;
+      let amp =
+        1 +
+        attacker.damageAmp +
+        attacker.sumTimedBuff('dmg_amp', nowSec) +
+        attacker.sumTimedBuff('breaker_amp', nowSec) +
+        attacker.crimsonStacks * 0.01 +
+        attacker.lethalTempoStacks * 0.015;
       if (attacker.championId === 'zhanwang') {
         const missingSteps = Math.floor(((1 - attacker.hp / Math.max(1, attacker.maxHp)) * 100) / 10);
         amp += missingSteps * 0.05;
@@ -663,9 +674,9 @@ export function simulateCombat(
       if (attacker.hasItem('piercing_longbow') && target.maxHp >= 1400) {
         amp += 0.22;
       }
-      // Shield breaker item
+      // Shield breaker item (refreshing non-stacking +18% amp for 3s)
       if (attacker.hasItem('breaker_flail') && target.getTotalShield(nowSec) > 0) {
-        attacker.addTimedBuff('dmg_amp', 0.20, 3, nowSec);
+        attacker.setOrRefreshTimedBuff('breaker_amp', 0.18, 3, nowSec);
       }
 
       // Crit roll
@@ -718,7 +729,7 @@ export function simulateCombat(
       if (target.manaLockUntil <= nowSec && target.maxMana < 900) {
         let manaGain = Math.min(16, preMit * 0.008 + finalDmg * 0.042);
         if (target.hasItem('serene_cowl') && target.startPos.row >= 3 && target.startPos.row <= 4) {
-          manaGain += 4;
+          manaGain += 2.5;
         }
         target.mana = Math.min(target.maxMana, target.mana + manaGain);
       }
@@ -751,7 +762,7 @@ export function simulateCombat(
             target.itemIcds.set('thorn_bastion', nowSec + 1.5);
             for (const e of getAliveEnemies(target.team)) {
               if (hexDistance(target.pos, e.pos) <= 1) {
-                host.dealDamage(target, e, 110, 'magic', { isAbility: true, canCrit: false, triggerDepth: 1, label: '反伤' });
+                host.dealDamage(target, e, 85, 'magic', { isAbility: true, canCrit: false, triggerDepth: 1, label: '反伤' });
               }
             }
           }
@@ -1219,11 +1230,11 @@ export function simulateCombat(
           for (const a of allies) host.healUnit(healer, a, a.maxHp * prBp.params.teamHealPct, '祭司圣愈');
         }
       }
-      if (ts.augments.has('aug_field_medic') && nowSec - ts.lastFieldMedicTick >= 4) {
+      if (ts.augments.has('aug_field_medic') && nowSec - ts.lastFieldMedicTick >= 3.5) {
         ts.lastFieldMedicTick = nowSec;
         for (const a of allies) {
           const isFront = team === 0 ? a.startPos.row <= 5 : a.startPos.row >= 2;
-          if (isFront) host.healUnit(a, a, a.maxHp * 0.07, '战地医疗');
+          if (isFront) host.healUnit(a, a, a.maxHp * 0.09, '瑶池甘露');
         }
       }
     }
@@ -1264,7 +1275,7 @@ export function simulateCombat(
       }
       if (tick % 60 === 0 && u.hasItem('serene_cowl')) {
         const isBack = u.team === 0 ? u.startPos.row >= 6 : u.startPos.row <= 1;
-        if (isBack && u.maxMana < 900) u.mana = Math.min(u.maxMana, u.mana + 12);
+        if (isBack && u.maxMana < 900) u.mana = Math.min(u.maxMana, u.mana + 10);
       }
       if (tick % 80 === 0 && u.hasItem('astral_grimoire')) {
         u.ap += 18 * u.countItem('astral_grimoire');
@@ -1273,7 +1284,7 @@ export function simulateCombat(
         for (const a of getAliveAllies(u.team)) {
           if (hexDistance(u.pos, a.pos) <= 2) {
             host.healUnit(u, a, (a.maxHp - a.hp) * 0.14, '圣泉祈愿');
-            a.addTimedBuff('dr_pct', 0.08, 5, nowSec);
+            a.setOrRefreshTimedBuff('sanctuary_dr', 0.08, 5, nowSec);
           }
         }
       }

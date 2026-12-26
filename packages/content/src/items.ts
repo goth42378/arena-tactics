@@ -30,8 +30,8 @@ export const CRAFTED_ITEMS: ItemDefinition[] = [
   // --- 玄铁 (8 pairs) ---
   {
     id: 'titans_greatsword', name: '定海神针', kind: 'crafted', recipe: ['iron_blade', 'iron_blade'],
-    stats: { ad: 45, damageAmp: 0.08 }, effectId: 'item_titans_greatsword', triggerCondition: '常驻',
-    stackRule: 'stackable', description: '+45攻击力，+8%全伤害增幅。', color: '#ea580c',
+    stats: { ad: 42, damageAmp: 0.06 }, effectId: 'item_titans_greatsword', triggerCondition: '常驻',
+    stackRule: 'stackable', description: '+42攻击力，+6%全伤害增幅。', color: '#ea580c',
   },
   {
     id: 'warlord_cleaver', name: '风火轮', kind: 'crafted', recipe: ['iron_blade', 'short_bow'],
@@ -155,8 +155,8 @@ export const CRAFTED_ITEMS: ItemDefinition[] = [
   },
   {
     id: 'serene_cowl', name: '紫金冠', kind: 'crafted', recipe: ['spirit_spring', 'ward_cloak'],
-    stats: { startMana: 20, mr: 30, ap: 15 }, effectId: 'item_adaptive_mana', triggerCondition: '周期回蓝/承伤',
-    stackRule: 'stackable', description: '前排(row<=1)每受击额外+4蓝与+25双抗；后排(row>=2)每3秒额外回复12法力。', color: '#818cf8',
+    stats: { startMana: 20, mr: 24, ap: 12 }, effectId: 'item_adaptive_mana', triggerCondition: '周期回蓝/承伤',
+    stackRule: 'stackable', description: '前排(row<=1)每受击额外+2.5蓝与+18双抗；后排(row>=2)每3秒额外回复10法力。', color: '#818cf8',
   },
   {
     id: 'sanctuary_relic', name: '人参灵果', kind: 'crafted', recipe: ['spirit_spring', 'blood_stone'],
@@ -172,14 +172,14 @@ export const CRAFTED_ITEMS: ItemDefinition[] = [
   // --- 金甲 (4 remaining pairs) ---
   {
     id: 'thorn_bastion', name: '金刚袈裟', kind: 'crafted', recipe: ['iron_plate', 'iron_plate'],
-    stats: { armor: 65, hp: 160 }, effectId: 'item_thorns', triggerCondition: '受到攻击', icdSec: 1.5,
-    stackRule: 'unique_effect_only', description: '降低受到的暴击额外伤害50%；每1.5秒受击对周围1格敌人反弹110法术伤害。', color: '#94a3b8',
+    stats: { armor: 55, hp: 140 }, effectId: 'item_thorns', triggerCondition: '受到攻击', icdSec: 1.5,
+    stackRule: 'unique_effect_only', description: '降低受到的暴击额外伤害45%；每1.5秒受击对周围1格敌人反弹85法术伤害。', color: '#94a3b8',
   },
   {
     id: 'bulwark_mantle', name: '杏黄旗', kind: 'crafted', recipe: ['iron_plate', 'ward_cloak'],
-    stats: { armor: 35, mr: 35, hp: 150 }, effectId: 'item_surrounded_dr', triggerCondition: '被多名敌人攻击',
+    stats: { armor: 28, mr: 28, hp: 120 }, effectId: 'item_surrounded_dr', triggerCondition: '被多名敌人攻击',
     stackRule: 'unique_effect_only', meleeFocused: true,
-    description: '[近战专属] 每有1名敌人以自己为目标，获得+12双抗与+6%伤害减免(上限4层=+24%减伤)。', color: '#475569',
+    description: '[近战专属] 每有1名敌人以自己为目标，获得+10双抗与+4.5%伤害减免(上限4层=+18%减伤)。', color: '#475569',
   },
   {
     id: 'sunfire_cuirass', name: '八卦炼丹炉', kind: 'crafted', recipe: ['iron_plate', 'blood_stone'],
@@ -218,8 +218,8 @@ export const CRAFTED_ITEMS: ItemDefinition[] = [
   },
   {
     id: 'breaker_flail', name: '开山巨斧', kind: 'crafted', recipe: ['blood_stone', 'keen_claw'],
-    stats: { hp: 220, critChance: 0.25, as: 0.15, damageAmp: 0.08 }, effectId: 'item_shield_breaker', triggerCondition: '攻击有护盾敌人',
-    stackRule: 'stackable', description: '攻击拥有护盾的敌人后3秒内伤害额外+20%。', color: '#ef4444',
+    stats: { hp: 200, critChance: 0.22, as: 0.12, damageAmp: 0.06 }, effectId: 'item_shield_breaker', triggerCondition: '攻击有护盾敌人',
+    stackRule: 'stackable', description: '攻击拥有护盾的敌人后3秒内伤害额外+18%(刷新持续时间，不叠加)。', color: '#ef4444',
   },
 
   // --- 妖爪 (1 remaining pair) ---

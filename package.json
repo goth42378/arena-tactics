@@ -1,6 +1,6 @@
 {
   "name": "arena-tactics",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "private": true,
   "type": "module",
   "description": "《弈境：封神西游》(Project Arena) — 原创八人单机自走棋与 AI 竞技场",
