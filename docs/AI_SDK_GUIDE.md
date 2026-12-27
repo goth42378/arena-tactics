@@ -29,7 +29,24 @@ node --import tsx competitors/local.mjs 8 ../Alice/entry.mjs ../Bob/entry.mjs
 | chooseMechanicalConstruct(obs, rng) | 可选，返回 {constructType,row,col} 或 null |
 | chooseTradeReward(obs, rng) | 可选，返回兑换档位或 null |
 
-准备期每人最多 48 次尝试，失败也消耗一次，两个可选钩子共用额度。动作结果只保证 {ok}。可用动作见 [PlayerAction](../packages/shared/src/types.ts) 和 [裁判白名单](../competitors/judge.mjs)，包括购买、出售、刷新、锁店、升级、上阵、下阵、交换、装备、合成、消耗品、造物与货物兑换。强化与竞价走专用方法，准备完成由裁判提交。战斗全自动，禁止控制索敌、施法、伤害或更改引擎。v1 不调用 onRoundEnd。
+准备期每人最多 48 次尝试，失败也消耗一次，两个可选钩子共用额度。动作结果只保证 {ok}。可用动作见 [PlayerAction](../packages/shared/src/types.ts) 和 [权威裁判协议](../competitors/contract.mjs)（`judge.mjs` 与 `balanceAudit.ts` 共用同一 `ACTION_SCHEMA` 与 `cleanAction` 校验器），包括购买、出售、刷新、锁店、升级、上阵、下阵、交换、装备、合成、消耗品、造物与货物兑换。强化与竞价走专用方法，准备完成由裁判提交。战斗全自动，禁止控制索敌、施法、伤害或更改引擎。v1 不调用 onRoundEnd。
+
+## 公共只读合法动作辅助（V0.3.2 新增，内置与外部 AI 同权）
+
+`@arena/ai-sdk` 现提供纯基于 `PlayerObservation` 的只读合法性判定辅助模块（[packages/ai-sdk/src/legality.ts](../packages/ai-sdk/src/legality.ts)），**零隐藏信息、零预知未来，内置 AI 与外部参赛 AI 可同等调用**：
+
+| 函数 | 用途说明 |
+|---|---|
+| `wouldStarUp(obs, championId, extraCopies?)` | 精确模拟当前阶段（准备期含场上+备战席，战斗期仅备战席）购买后是否触发 2★/3★ 连锁合星，并返回 `benchDelta`（满备战席能否直合腾位） |
+| `canBuyShopSlot(obs, slotIndex)` | 校验金币、槽位有效性及满备战席合星例外规则 |
+| `canRefreshShop(obs)` / `canBuyXp(obs)` | 校验金币、阶段锁与等级上限 |
+| `canSellUnit(obs, instanceId)` | 校验可售棋子（战斗期仅允许卖备战席） |
+| `canMoveToBoard(obs, id, row, col)` / `canMoveToBench(obs, id, slot?)` / `canSwapUnits(obs, idA, idB)` | 精确校验人口上限、空位、棋盘/备战席互换（满人口且满备战席时 `SWAP_UNITS` 依然合法） |
+| `canEquipItem(obs, itemIdx, unitId)` / `canCombineItems(obs, idxA, idxB)` / `canUseConsumable(obs, itemIdx, unitId)` | 校验装备上限、合成配方与唯一装备规则（`unique_per_unit` / 阵营纹章） |
+| `canSetConstruct(obs, type, row, col)` / `canRedeemMerchant(obs, tier)` | 校验造物坐标与财神宝阁货物档位 |
+| `isActionLegal(obs, action)` / `getLegalActions(obs)` | 统一校验任意 `PlayerAction` 或汇总当前可买/可合星/可上下阵/可兑换清单 |
+
+> **向后兼容承诺**：以上函数为纯可选客户端只读工具，既有 ArenaBot v1 参赛程序无需做任何修改即可继续无缝运行。
 
 ## 统一信息范围
 

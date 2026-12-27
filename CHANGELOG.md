@@ -1,5 +1,31 @@
 # CHANGELOG.md
 
+## [0.3.2] - 2026-12-27 (`main`, rules `s1-xiyou-v0.3.2`)
+### Quality, Engine Correctness, Built-In AI Legality, Archetype V2 & Fairness Audit (Balance Strictly Frozen at V0.3.1)
+- **Built-In AI Zero-Illegal Overhaul & Public Read-Only Legality SDK (`packages/ai-sdk/src/legality.ts`, `packages/bots/src/{heuristics,randomLegalBot}.ts`)**:
+  - Added pure `PlayerObservation`-only legality helpers (`wouldStarUp`, `canBuyShopSlot`, `canRefreshShop`, `canBuyXp`, `canSellUnit`, `canMoveToBoard`, `canMoveToBench`, `canSwapUnits`, `canEquipItem`, `canCombineItems`, `canUseConsumable`, `canSetConstruct`, `canRedeemMerchant`, `isActionLegal`, `getLegalActions`) shared identically by built-in and external ArenaBot v1 agents.
+  - Replaced broken `const isInstantUpgrade = c.score >= 45` with real `wouldStarUp()`, rewrote full-bench purchasing/selling and full-board+bench `SWAP_UNITS` logic with per-action observation refresh and `res.ok` checking.
+  - Reduced built-in rejected actions on paired 400-game `seed=20261226` from **`303,525` (30.45%) → `0` (0.00%)**; verified **`0` rejected actions across `1,346,209` legal actions** in 1,000-game stability league (`100%` pool & ledger conservation, `0` fallbacks/crashes); 80-game same-engine H2H vs frozen V0.3.1 bots proved avg placement improved **`4.82 → 4.18`** (95% CI non-overlapping, win rate doubled `8.13% → 16.88%`).
+- **9 Verified Combat, Item & Summon Bug Fixes (Zero V0.3.1 Balance Tweaks)**:
+  - Fixed `serene_cowl` (紫金冠) frontline row-1 mana-on-hit dead zone (`BUG-C1`).
+  - Fixed `crimson_empire` (花果齐天) 6/8 `ccResistAtMax` at `maxStacks=18` and wired it into both `applyStun` & `applySilence` (`BUG-C2`).
+  - Aligned `zhanwang` (孙悟空) missing-HP AS scaling in `runtimeUnit.ts` from stale `0.06` to spec `0.05` (`BUG-C3`).
+  - Cleared residual CC/DoT/debuffs/windup on `nether_court 4` revival via `clearStatusForRevive()` (`BUG-C4`) and cancelled pending attack windup in `applyStun()` (`BUG-C5`).
+  - Fixed `burn` DoTs (`八卦炼丹炉`/`三昧真火炉`/`哪吒`) to refresh instead of stacking infinitely while keeping `poison` stackable (`BUG-C6`).
+  - Converted takedown/recast self-buffs (`warlord_cleaver`, `azure_chalice`, `shadowblade 6`, `night_pact 5`, `沙僧`/`黑熊精`/`土行孙`/`招财童子`/`托塔李靖`) to non-stacking refresh (`BUG-C7`).
+  - Enforced `stackRule === 'unique_per_unit'` for `phantom_gloves` (七十二变宝匣) in both `equipItemToUnit()` and `tryAutoStarUp()` (`BUG-C8`).
+  - Excluded summons (`this.isSummon`) from `CombatUnit.hasTrait()` so `幽冥骨墙` and constructs never inherit faction traits (`BUG-C9`).
+  - Added exact non-overkill combat telemetry (`effectiveDamageDealt`, `attackDamage`, `abilityDamage`, `effectiveDamageTaken`, `ccDurationSec`, `ownerUid`) to `UnitCombatStats`.
+- **Archetype Classification V2 & Statistical Rigor (`apps/tournament/src/{archetypeV2,balanceAuditTypes,balanceAudit}.ts`)**:
+  - Built 4-dimensional Archetype V2 (Economy Macro Route, 4-window Real Carry/Tank/Support/CC Attribution, Strength Archetype with strict 5-cost presence vs carry separation, and Public-State Pivot Telemetry) alongside Legacy baseline.
+  - Proved old high-Elo `75% 五费大成` was inflated by splash 5-costs: in EXP-07 (100g 4-way external AI), real winning distribution is **`51%` 4费二星主C**, **`34%` 5费主C** (`41%` 5-cost damage-dominant; `37%` 5-cost splash only), `8%` 多核心, `7%` 高费混搭.
+  - Eliminated `Commit unknown` with full reproducibility metadata (`gitCommit`, `rulesConfigSha256`, entrant `entry.mjs` SHA-256, host env), Match-Clustered Bootstrap 95% CI (`B=1000`), intra-match copy correlation, pairwise lead rates, and `--mode mirror` seat fairness mode.
+- **Unified Referee Contract & Replay Diagnostics (`competitors/{contract,judge}.mjs`, `packages/ai-sdk/src/runner.ts`, `packages/replay/src/index.ts`)**:
+  - Consolidated `ACTION_SCHEMA`, `cleanAction`, `validateAugmentReply`, `validateAuctionBidReply` into `competitors/contract.mjs` shared by `judge.mjs` and `balanceAudit.ts`; aligned per-player-per-phase isolated AI RNG in `runner.ts`; added `versionMismatch` metadata to `verifyAndReplayMatch()`.
+- **Verification & 8 Formal Audit Reports**:
+  - Added `tests/combat_correctness.test.ts` (EXP-05, 12/12 passing, 40/36/36/16 coverage) and `tests/reproducibility_and_fairness.test.ts` (EXP-08, 5/5 passing); full suite **40/40 tests passing**.
+  - Published `docs/BUG_AUDIT_V032.md`, `docs/BUILTIN_AI_FIX_REPORT.md`, `docs/COMBAT_CORRECTNESS_REPORT.md`, `docs/ARCHETYPE_CLASSIFICATION_V2.md`, `docs/ARENA_FAIRNESS_AUDIT.md`, `docs/BALANCE_AUDIT_V032.md`, `docs/REPRODUCIBILITY_REPORT.md`, and updated `KNOWN_ISSUES.md`.
+
 ## [0.3.1] - 2026-12-26 (`main`, rules `s1-xiyou-v0.3.1`)
 ### Bug Fixes & Data-Driven Balance Pass (Verified via 500-Game Paired-Seed SSH Audit)
 - **56 Hand-Crafted 16×16 Pixel-Art Item Icons (`apps/client/src/art/itemSprites*.ts`, `apps/client/src/ui/ItemIcon.tsx`)**:
