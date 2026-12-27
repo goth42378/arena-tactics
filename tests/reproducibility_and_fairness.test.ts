@@ -266,20 +266,27 @@ describe('EXP-08: Observation Parity, Legality Parity, Built-In Zero-Illegal & C
     expect(engD.roundHashes).toEqual(engA.roundHashes);
   });
 
-  it('5. Legacy V0.1.0 saved replays load without crashing and explicitly report versionMismatch metadata', () => {
+  it('5. Legacy V0.1.0 replay headers and any local legacy saves report versionMismatch', () => {
     const replayDir = path.resolve(process.cwd(), 'replays');
     const files = fs.existsSync(replayDir)
       ? fs.readdirSync(replayDir).filter((f) => f.endsWith('.json'))
       : [];
-    expect(files.length).toBeGreaterThanOrEqual(2);
-
-    for (const f of files) {
-      const raw = JSON.parse(fs.readFileSync(path.join(replayDir, f), 'utf8')) as MatchReplayFile;
+    // Local saves are gitignored. Exercise a minimal legacy header on a clean
+    // checkout and replay real V0.1 files, when present, without uploading them.
+    const header: MatchReplayFile = {
+      formatVersion: '1.0', gameVersion: '0.1.0', rulesVersion: 's1-v0.1.0',
+      seed: 71, matchId: 'old', targetingMode: 'full_smart', createdAt: '',
+      players: EIGHT_ARENA_BOTS.map((b, i) => ({ playerId: 'p' + i, name: b.meta.name, isHuman: false, botId: b.meta.id })),
+      actions: [], roundHashes: [{ roundKey: '1-1', roundIndex: 1, stateHash: 'old' }], finalStandings: [],
+    };
+    const saves = files.map((f) => JSON.parse(fs.readFileSync(path.join(replayDir, f), 'utf8')) as MatchReplayFile)
+      .filter((rep) => rep.rulesVersion === header.rulesVersion);
+    for (const raw of [header, ...saves]) {
       const res = verifyAndReplayMatch(raw, false);
       expect(res.frames.length).toBeGreaterThan(0);
       expect(res.versionMismatch).toBeDefined();
       expect(res.versionMismatch!.replayRulesVersion).toBe('s1-v0.1.0');
-      expect(res.versionMismatch!.engineRulesVersion).toBe('s1-xiyou-v0.3.2');
+      expect(res.versionMismatch!.engineRulesVersion).toBe('s1-xiyou-v0.4.0');
     }
   });
 });

@@ -1,10 +1,11 @@
 import React from 'react';
 import { SEASON1_RULES } from '@arena/content';
+import { MAX_ACTIONS_PER_PLANNING_ROUND } from '@arena/shared';
 import { soundEngine } from '../audio/soundEngine';
 import type { ClientSettings } from '../state/settings';
 import { AudioQuickButtons } from '../ui/AudioQuickButtons';
 
-export type AppRoute = 'menu' | 'solo' | 'arena' | 'sandbox' | 'replay';
+export type AppRoute = 'menu' | 'solo' | 'competitive' | 'arena' | 'sandbox' | 'replay';
 
 interface MainMenuProps {
   settings: ClientSettings;
@@ -39,15 +40,20 @@ export const MainMenu: React.FC<MainMenuProps> = ({
       <div className="menu-grid">
         <button className="mode-card" onClick={() => nav('solo')}>
           <h3>
-            单机游戏
+            休闲对战
             <span className="mode-tag">1 人 vs 7 AI</span>
           </h3>
           <p>
-            与 7 名风格鲜明的独立 AI 从 1-1 激战至终局：集结西游封神八大势力、暗标竞拍神兵法宝、运筹利息与人口节奏。
+            自由备战，战斗中也能买牌、刷新、升级和整理备战席。适合熟悉阵容与法宝搭配。
           </p>
         </button>
 
-        <button className="mode-card" onClick={() => nav('arena')}>
+        <button className="mode-card mode-competitive" onClick={() => nav('competitive')}>
+          <h3>公平竞技<span className="mode-tag">1 人 vs 7 AI</span></h3>
+          <p>随机行动顺序，每席每轮最多提交 {MAX_ACTIONS_PER_PLANNING_ROUND} 次备战操作，被拒也计次。开战后全员锁定，终局公开种子。</p>
+        </button>
+
+        <button className="mode-card mode-wide" onClick={() => nav('arena')}>
           <h3>
             AI 竞技场
             <span className="mode-tag">8 AI 联赛</span>

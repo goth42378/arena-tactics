@@ -1,3 +1,4 @@
+import { phaseRestriction } from '@arena/shared';
 import type {
   ActionValidationResult,
   ConstructType,
@@ -116,32 +117,7 @@ export function findFreeBenchSlotFromObs(obs: PlayerObservation): number {
 
 function checkPhaseLock(obs: PlayerObservation, action: PlayerAction): ActionValidationResult | null {
   if (!obs.self.alive) return { ok: false, reason: '玩家已淘汰' };
-  if (obs.phase === 'finished') return { ok: false, reason: '对局已结束' };
-  if (obs.phase === 'auction') {
-    if (action.type !== 'SUBMIT_AUCTION_BID' && action.type !== 'SET_READY') {
-      return { ok: false, reason: '拍卖阶段冻结一切非竞价的金币与棋盘操作' };
-    }
-  }
-  if (obs.phase === 'augment_select' && obs.self.pendingAugmentChoices && action.type !== 'CHOOSE_AUGMENT') {
-    return { ok: false, reason: '请先选择强化符文' };
-  }
-  if (obs.phase === 'combat') {
-    const isBench = (uid: string) => obs.self.bench.some((u) => u.instanceId === uid);
-    const allowedInCombat =
-      action.type === 'BUY_SHOP' ||
-      action.type === 'REFRESH_SHOP' ||
-      action.type === 'BUY_XP' ||
-      action.type === 'TOGGLE_LOCK_SHOP' ||
-      action.type === 'COMBINE_ITEMS' ||
-      action.type === 'SET_READY' ||
-      (action.type === 'SELL_UNIT' && isBench(action.instanceId)) ||
-      (action.type === 'MOVE_TO_BENCH' && isBench(action.instanceId)) ||
-      ((action.type === 'EQUIP_ITEM' || action.type === 'USE_CONSUMABLE') && isBench(action.targetInstanceId));
-    if (!allowedInCombat) {
-      return { ok: false, reason: '战斗中暂不可调整场上参战棋子' };
-    }
-  }
-  return null;
+  return phaseRestriction(obs.mode, obs.phase, obs.planningActionsLeft, obs.self.bench, action);
 }
 
 export function canBuyShopSlot(obs: PlayerObservation, slotIndex: number): ActionValidationResult {
@@ -425,10 +401,11 @@ export function getLegalActions(obs: PlayerObservation): LegalActionsSummary {
   const boardFreeCapacity = Math.max(0, obs.self.level - obs.self.board.length);
   const allUnits = [...obs.self.board, ...obs.self.bench];
   const sellableUnitIds = allUnits.filter((u) => canSellUnit(obs, u.instanceId).ok).map((u) => u.instanceId);
+  const canPlan = obs.phase === 'planning' && obs.self.alive && obs.planningActionsLeft !== 0;
   const deployableBenchUnitIds =
-    obs.phase === 'planning' && boardFreeCapacity > 0 ? obs.self.bench.map((u) => u.instanceId) : [];
+    canPlan && boardFreeCapacity > 0 ? obs.self.bench.map((u) => u.instanceId) : [];
   const benchableBoardUnitIds =
-    obs.phase === 'planning' && freeBenchSlot >= 0 ? obs.self.board.map((u) => u.instanceId) : [];
+    canPlan && freeBenchSlot >= 0 ? obs.self.board.map((u) => u.instanceId) : [];
   const redeemableMerchantTiers = SEASON1_RULES.merchantRewards
     .filter((r) => canRedeemMerchant(obs, r.tier).ok)
     .map((r) => r.tier);

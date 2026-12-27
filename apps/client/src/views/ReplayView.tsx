@@ -81,7 +81,7 @@ export const ReplayView: React.FC<ReplayViewProps> = ({ settings, onUpdateSettin
       const resp = await fetch(`/replays/${encodeURIComponent(filename)}`);
       if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
       const rep = (await resp.json()) as MatchReplayFile;
-      if (!rep?.seed || !Array.isArray(rep?.actions)) throw new Error('无效回放格式');
+      if (!Number.isSafeInteger(rep?.seed) || !Array.isArray(rep?.actions)) throw new Error('无效回放格式');
       pendingRoundKeyRef.current = roundKey ?? null;
       pendingPovRef.current = povName ?? null;
       setActiveReplay(rep);
@@ -190,7 +190,7 @@ export const ReplayView: React.FC<ReplayViewProps> = ({ settings, onUpdateSettin
     try {
       const text = await file.text();
       const rep = JSON.parse(text) as MatchReplayFile;
-      if (!rep?.seed || !Array.isArray(rep?.actions)) throw new Error('JSON 缺少 seed 或 actions 字段');
+      if (!Number.isSafeInteger(rep?.seed) || !Array.isArray(rep?.actions)) throw new Error('JSON 缺少 seed 或 actions 字段');
       saveReplayToLibrary(rep);
       setLibrary(loadSavedReplays());
       pendingRoundKeyRef.current = null;
@@ -262,9 +262,11 @@ export const ReplayView: React.FC<ReplayViewProps> = ({ settings, onUpdateSettin
                 color: verification.ok ? '#34d399' : '#fb7185',
               }}
             >
-              {verification.ok
-                ? `✓ ${verification.verifiedRounds} 回合状态哈希 100% 校验通过`
-                : `✗ 哈希不一致: ${verification.mismatchRound}`}
+              {verification.versionMismatch
+                ? `旧版本 ${verification.versionMismatch.replayGameVersion} · 当前规则重演，结果可能不同`
+                : verification.ok
+                  ? `✓ ${verification.verifiedRounds} 个回合状态、操作及排名一致`
+                  : `✗ 校验失败 · ${verification.mismatchRound ?? '对局未结束'}`}
             </span>
           )}
         </div>
@@ -351,7 +353,7 @@ export const ReplayView: React.FC<ReplayViewProps> = ({ settings, onUpdateSettin
                 </button>
               </div>
               <div style={{ fontSize: 10, color: 'var(--text-dim)' }}>
-                冠军：{rep.finalStandings[0]?.name} · {rep.roundHashes.length} 回合 · Seed #{rep.seed}
+                {rep.mode === 'competitive' ? '公平竞技' : rep.mode === 'casual' ? '休闲对战' : '旧版'} · 冠军：{rep.finalStandings[0]?.name} · Seed #{rep.seed}
               </div>
             </div>
           ))}

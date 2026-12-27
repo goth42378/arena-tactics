@@ -1,9 +1,9 @@
 import type { ActionValidationResult, PlayerAction, PlayerObservation } from '@arena/shared';
-import { SeededRng, deriveSeed } from '@arena/shared';
+import { SeededRng, MAX_ACTIONS_PER_PLANNING_ROUND } from '@arena/shared';
 import type { MatchEngine } from '@arena/game-core';
 import type { ArenaBot, BotActionRunner, BotDecisionStats } from './types';
 
-export const MAX_ACTIONS_PER_PLANNING_ROUND = 48;
+export { MAX_ACTIONS_PER_PLANNING_ROUND };
 
 export interface ActionExecutionHookEvent {
   playerId: string;
@@ -16,6 +16,7 @@ export interface ActionExecutionHookEvent {
   benchCountBefore: number;
   boardCountBefore: number;
   levelBefore: number;
+  refreshCostBefore: number;
   actionsRemainingAfter: number;
 }
 
@@ -126,7 +127,7 @@ export function executeBotPlanning(
   stats?: BotDecisionStats,
   onAction?: ActionExecutionHook
 ): void {
-  let remaining = MAX_ACTIONS_PER_PLANNING_ROUND;
+  let remaining = engine.planningActionsLeft(playerId) ?? MAX_ACTIONS_PER_PLANNING_ROUND;
   let cachedObs: PlayerObservation | null = null;
 
   const runner: BotActionRunner = {
@@ -153,6 +154,7 @@ export function executeBotPlanning(
           benchCountBefore: preObs.self.bench.length,
           boardCountBefore: preObs.self.board.length,
           levelBefore: preObs.self.level,
+          refreshCostBefore: preObs.self.refreshCost,
           actionsRemainingAfter: remaining,
         });
       }
@@ -203,18 +205,26 @@ export function runAiTurnsForCurrentPhase(
   botsByPlayerId: ReadonlyMap<string, ArenaBot>,
   rng: SeededRng,
   statsByPlayerId?: Map<string, BotDecisionStats>,
-  onAction?: ActionExecutionHook
+  onAction?: ActionExecutionHook,
+  segment: 'all' | 'beforeHuman' | 'afterHuman' = 'all'
 ): void {
-  // Shuffle turn execution order each round to guarantee strict seat-order fairness on shared pool!
-  const order = rng.shuffle(engine.getAlivePlayers());
-  const phaseSeed = rng.nextInt(1, 0x7fffffff);
+  // Splitting a solo phase around the human must reproduce the same order and
+  // per-seat randomness as one uninterrupted headless phase.
+  const order = engine.turnOrder();
+  const phase = engine.phase;
+  let pastHuman = false;
   for (const p of order) {
-    if (p.isHuman) continue;
+    if (p.isHuman) {
+      if (segment === 'beforeHuman') break;
+      pastHuman = true;
+      continue;
+    }
+    if (segment === 'afterHuman' && !pastHuman) continue;
     const bot = botsByPlayerId.get(p.playerId);
     if (!bot) continue;
     const st = statsByPlayerId?.get(p.playerId);
     // Isolate each bot's internal RNG stream per player & phase (matches judge.mjs fairness!)
-    const playerRng = new SeededRng(deriveSeed(phaseSeed, engine.roundIndex, p.seatIndex, engine.phase));
+    const playerRng = rng.fork('agent', engine.roundIndex, p.seatIndex, phase);
 
     if (engine.phase === 'augment_select' && p.pendingAugmentChoices) {
       executeBotAugment(engine, p.playerId, bot, playerRng, st);

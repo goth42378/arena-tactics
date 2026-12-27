@@ -6,7 +6,7 @@ import type {
   MechanicalConstructChoice,
   UnitInstance,
 } from '@arena/shared';
-import { CHAMPION_BY_ID, ITEM_BY_ID, MECHANICAL_CONSTRUCTS, TRAIT_BY_ID, combineComponents, isComponent } from '@arena/content';
+import { CHAMPION_BY_ID, ITEM_BY_ID, MECHANICAL_CONSTRUCTS, TRAIT_BY_ID, combineComponents, isComponent, starStats, combatDamageMultiplier } from '@arena/content';
 import { getPixelSprite } from '../art/pixelSprites';
 import { getItemPixelSprite } from '../art/itemSprites';
 import { getSpriteCanvas, getSpriteWhiteFlashCanvas } from '../art/spriteRenderer';
@@ -304,7 +304,7 @@ function drawUnitToken(
     ctx.fillRect(-barW / 2 + 0.5, barY + 0.5, sw, 2.8);
   }
   // 400-HP segment tick marks
-  const maxHp = spec.maxHp ?? (def ? def.stats.hp * (spec.star === 3 ? 3.65 : spec.star === 2 ? 1.8 : 1) : 1000);
+  const maxHp = spec.maxHp ?? (def ? Math.round(def.stats.hp * starStats(def.cost, spec.star).hp) : 1000);
   const ticks = Math.min(12, Math.floor(maxHp / 400));
   if (ticks >= 1) {
     ctx.fillStyle = 'rgba(5, 8, 15, 0.55)';
@@ -2087,12 +2087,14 @@ export const ArenaCanvas = forwardRef<ArenaCanvasHandle, ArenaCanvasProps>((prop
           // 6. Crisp Overtime & End-of-Round Victory/Defeat Banner
           if (p.mode === 'combat' && p.combatResult) {
             const t = combatTimeRef.current;
-            if (overtimeRef.current && endBannerAtRef.current === null) {
-              const pulse = 0.75 + 0.25 * Math.sin(nowMs / 180);
+            const damageBonus = Math.round((combatDamageMultiplier(t) - 1) * 100);
+            if (damageBonus > 0 && endBannerAtRef.current === null) {
+              const overtime = overtimeRef.current;
+              const pulse = overtime ? 0.75 + 0.25 * Math.sin(nowMs / 180) : 0.92;
               ctx.save();
               ctx.globalAlpha = pulse;
-              ctx.fillStyle = 'rgba(159, 18, 57, 0.85)';
-              ctx.strokeStyle = '#fda4af';
+              ctx.fillStyle = overtime ? 'rgba(159, 18, 57, 0.85)' : '#352817';
+              ctx.strokeStyle = overtime ? '#fda4af' : '#d4a64d';
               ctx.lineWidth = 1.5;
               ctx.beginPath();
               ctx.roundRect(centerX - 66, boardTop - 4, 132, 24, 12);
@@ -2102,7 +2104,7 @@ export const ArenaCanvas = forwardRef<ArenaCanvasHandle, ArenaCanvasProps>((prop
               ctx.font = '800 12px "Microsoft YaHei UI", sans-serif';
               ctx.textAlign = 'center';
               ctx.textBaseline = 'middle';
-              ctx.fillText('加时狂暴开启！', centerX, boardTop + 8);
+              ctx.fillText(`${overtime ? '加时' : '久战'} · 双方伤害 +${damageBonus}%`, centerX, boardTop + 8);
               ctx.restore();
             }
             if (endBannerAtRef.current !== null && t >= endBannerAtRef.current) {

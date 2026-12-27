@@ -4,6 +4,7 @@ import type {
   AuctionLot,
   AuctionResult,
   CombatResult,
+  MatchMode,
   MatchPhase,
   PlayerAction,
   PlayerObservation,
@@ -12,7 +13,7 @@ import type {
   TargetingMode,
   UnitInstance,
 } from '@arena/shared';
-import { SeededRng, canonicalHash, deepClone } from '@arena/shared';
+import { SeededRng, canonicalHash, deepClone, deriveSeed, MAX_ACTIONS_PER_PLANNING_ROUND, phaseRestriction } from '@arena/shared';
 import {
   AUGMENTS,
   AUGMENT_BY_ID,
@@ -57,6 +58,7 @@ export interface MatchPlayerConfig {
 }
 
 export interface MatchConfig {
+  mode?: MatchMode;
   matchId: string;
   seed: number;
   players: MatchPlayerConfig[];
@@ -71,6 +73,8 @@ export interface RecordedActionEntry {
   phase: MatchPhase;
   playerId: string;
   action: PlayerAction;
+  /** A rejected competitive planning submission still consumes an attempt. */
+  rejected?: true;
   /** Pure UI display summary (excluded from canonical stateHash). */
   summary?: string;
 }
@@ -117,6 +121,7 @@ interface PendingCombatState {
 }
 
 export interface MatchSnapshot {
+  mode: MatchMode;
   matchId: string;
   seed: number;
   stage: number;
@@ -143,7 +148,29 @@ export class MatchEngine {
   readonly targetingMode: TargetingMode;
   readonly recordCombatEvents: boolean;
 
-  private rng: SeededRng;
+  readonly mode: MatchMode;
+  private readonly usedActions = new Map<string, number>();
+  private readonly roundStreams = new Map<string, SeededRng>();
+
+  // Reset on round advance. Rerolls can still change shared pool contents,
+  // but never the random sequence of a different seat, system or round.
+  private stream(domain: string, seat?: number): SeededRng {
+    const key = seat === undefined ? domain : `${domain}:${seat}`;
+    let rng = this.roundStreams.get(key);
+    if (!rng) {
+      rng = new SeededRng(deriveSeed(this.seed, this.roundIndex, key));
+      this.roundStreams.set(key, rng);
+    }
+    return rng;
+  }
+
+  turnOrder(): PlayerStateInternal[] {
+    return new SeededRng(deriveSeed(this.seed, 'order', this.roundIndex, this.phase)).shuffle(this.getAlivePlayers());
+  }
+
+  planningActionsLeft(playerId: string): number | null {
+    return this.mode === 'competitive' ? MAX_ACTIONS_PER_PLANNING_ROUND - (this.usedActions.get(playerId) ?? 0) : null;
+  }
   readonly pool: SharedChampionPool;
   readonly players: PlayerStateInternal[];
   private playerById: Map<string, PlayerStateInternal>;
@@ -173,7 +200,7 @@ export class MatchEngine {
     this.seed = config.seed;
     this.targetingMode = config.targetingMode ?? 'full_smart';
     this.recordCombatEvents = config.recordCombatEvents !== false;
-    this.rng = new SeededRng(config.seed);
+    this.mode = config.mode ?? (config.players.some((p) => p.isHuman) ? 'casual' : 'competitive');
     this.pool = new SharedChampionPool();
 
     this.players = config.players.map((cfg, seatIndex) => this.createInitialPlayer(cfg, seatIndex));
@@ -181,16 +208,16 @@ export class MatchEngine {
 
     // Initialize 1-1 in randomized seat order for strict 8-seat symmetry
     const oneCosts = CHAMPIONS.filter((c) => c.cost === 1);
-    for (const p of this.rng.shuffle(this.players)) {
+    for (const p of this.stream('shopOrder').shuffle(this.players)) {
       const avail = oneCosts.filter((c) => this.pool.remaining(c.id) > 0);
       if (avail.length > 0) {
-        const starter = this.rng.pick(avail);
+        const starter = this.stream('starter', p.seatIndex).pick(avail);
         this.pool.take(starter.id, 1);
         const unit = this.makeUnitInstance(starter.id, 'board', 0, 3, -1, 'starter');
         p.board.push(unit);
       }
-      p.itemsInventory.push(this.rng.pick(BASE_COMPONENTS).id);
-      p.shop = this.pool.drawShop(p.level, this.rng);
+      p.itemsInventory.push(this.stream('initialItem', p.seatIndex).pick(BASE_COMPONENTS).id);
+      p.shop = this.pool.drawShop(p.level, this.stream('shop', p.seatIndex));
       this.recomputePlayerTraits(p);
     }
 
@@ -364,6 +391,8 @@ export class MatchEngine {
 
     return {
       gameVersion: SEASON1_RULES.gameVersion,
+      mode: this.mode,
+      planningActionsLeft: this.planningActionsLeft(playerId),
       rulesVersion: SEASON1_RULES.rulesVersion,
       matchId: this.matchId,
       stage: this.stage,
@@ -410,6 +439,7 @@ export class MatchEngine {
 
   getSnapshot(): MatchSnapshot {
     return {
+      mode: this.mode,
       matchId: this.matchId,
       seed: this.seed,
       stage: this.stage,
@@ -429,6 +459,14 @@ export class MatchEngine {
 
   computeStateHash(): string {
     const payload = {
+      mode: this.mode,
+      seed: this.seed,
+      rules: SEASON1_RULES.rulesVersion,
+      targeting: this.targetingMode,
+      lots: this.auctionLots,
+      vouchers: this.auctionVouchers,
+      bids: [...this.pendingAuctionBids.values()],
+      unitSeq: this.unitSeq,
       stage: this.stage,
       roundInStage: this.roundInStage,
       roundIndex: this.roundIndex,
@@ -436,6 +474,15 @@ export class MatchEngine {
       pool: this.pool.snapshot(),
       players: this.players.map((p) => ({
         id: p.playerId,
+        actionsLeft: this.planningActionsLeft(p.playerId),
+        shop: p.shop.map((s) => [s.championId, s.purchased]),
+        locked: p.shopLocked,
+        choices: p.pendingAugmentChoices,
+        construct: p.constructChoice,
+        recent: p.recentOpponents,
+        totalWins: p.totalWins,
+        rolls: [p.rollsThisRound, p.roundsWithoutRoll],
+        penalty: p.riskCapitalPenaltyRoundsLeft,
         hp: p.hp,
         alive: p.alive,
         placement: p.placement,
@@ -447,8 +494,8 @@ export class MatchEngine {
         aug: p.augments,
         cargo: p.merchantCargo,
         items: p.itemsInventory,
-        board: p.board.map((u) => [u.championId, u.star, u.row, u.col, u.items, u.growth?.bonusValue ?? 0]),
-        bench: p.bench.map((u) => [u.championId, u.star, u.benchSlot, u.items, u.growth?.bonusValue ?? 0]),
+        board: p.board.map((u) => [u.instanceId, u.championId, u.star, u.row, u.col, u.items, u.growth?.progress, u.growth?.bonusValue]),
+        bench: p.bench.map((u) => [u.instanceId, u.championId, u.star, u.benchSlot, u.items, u.growth?.progress, u.growth?.bonusValue]),
       })),
     };
     return canonicalHash(payload);
@@ -468,44 +515,17 @@ export class MatchEngine {
     const p = this.playerById.get(playerId);
     if (!p) return { ok: false, reason: '玩家不存在' };
     if (!p.alive) return { ok: false, reason: '玩家已淘汰' };
-    if (this.phase === 'finished') return { ok: false, reason: '对局已结束' };
-
-    // Strict phase locks:
-    // 1. During 'auction': ONLY SUBMIT_AUCTION_BID and SET_READY are allowed (all gold-spending actions frozen!)
-    if (this.phase === 'auction') {
-      if (action.type !== 'SUBMIT_AUCTION_BID' && action.type !== 'SET_READY') {
-        return { ok: false, reason: '拍卖阶段冻结一切非竞价的金币与棋盘操作' };
-      }
-    }
-    // 2. During 'augment_select': ONLY CHOOSE_AUGMENT allowed until player picks
-    if (this.phase === 'augment_select' && p.pendingAugmentChoices && action.type !== 'CHOOSE_AUGMENT') {
-      return { ok: false, reason: '请先选择强化符文' };
-    }
-    // 3. During 'combat': allow non-board shop/economy/bench operations (just like TFT/JCC!),
-    //    while locking in-combat board units until combat finishes!
-    if (this.phase === 'combat') {
-      const isBench = (uid: string) => p.bench.some((u) => u.instanceId === uid);
-      const allowedInCombat =
-        action.type === 'BUY_SHOP' ||
-        action.type === 'REFRESH_SHOP' ||
-        action.type === 'BUY_XP' ||
-        action.type === 'TOGGLE_LOCK_SHOP' ||
-        action.type === 'COMBINE_ITEMS' ||
-        action.type === 'SET_READY' ||
-        (action.type === 'SELL_UNIT' && isBench(action.instanceId)) ||
-        (action.type === 'MOVE_TO_BENCH' && isBench(action.instanceId)) ||
-        ((action.type === 'EQUIP_ITEM' || action.type === 'USE_CONSUMABLE') && isBench(action.targetInstanceId));
-      if (!allowedInCombat) {
-        return { ok: false, reason: '战斗中暂不可调整场上参战棋子，可继续买牌、卖备战席、刷新与升级' };
-      }
-    }
+    const restriction = phaseRestriction(this.mode, this.phase, this.planningActionsLeft(playerId), p.bench, action);
+    if (restriction) return restriction;
 
     const phaseBefore = this.phase;
     const preContext = this.captureActionSummaryContext(p, action);
     const res = this.executeValidatedAction(p, action);
-    if (res.ok) {
-      this.recomputePlayerTraits(p);
-      const summary = this.formatActionSummary(p, action, preContext, res.events);
+    const submitted = this.mode === 'competitive' && phaseBefore === 'planning' && action.type !== 'SET_READY';
+    if (submitted) this.usedActions.set(playerId, (this.usedActions.get(playerId) ?? 0) + 1);
+    if (res.ok) this.recomputePlayerTraits(p);
+    if (res.ok || submitted) {
+      const summary = res.ok ? this.formatActionSummary(p, action, preContext, res.events) : `拒绝 · ${res.reason}`;
       this.actionLog.push({
         seq: this.actionSeq++,
         roundIndex: this.roundIndex,
@@ -513,6 +533,7 @@ export class MatchEngine {
         phase: phaseBefore,
         playerId,
         action: deepClone(action),
+        ...(!res.ok ? { rejected: true as const } : {}),
         summary,
       });
     }
@@ -666,7 +687,7 @@ export class MatchEngine {
         p.totalGoldRolled += cost;
         p.shopLocked = false;
         this.pool.releaseShop(p.shop);
-        p.shop = this.pool.drawShop(p.level, this.rng);
+        p.shop = this.pool.drawShop(p.level, this.stream('shop', p.seatIndex));
         return { ok: true };
       }
 
@@ -866,7 +887,7 @@ export class MatchEngine {
       }
 
       case 'USE_CONSUMABLE': {
-        return useConsumableOnUnit(p, action.itemIndex, action.targetInstanceId, this.rng);
+        return useConsumableOnUnit(p, action.itemIndex, action.targetInstanceId, this.stream('consumable', p.seatIndex));
       }
 
       case 'CHOOSE_AUGMENT': {
@@ -875,9 +896,8 @@ export class MatchEngine {
         }
         this.grantAugmentToPlayer(p, action.augmentId);
         p.pendingAugmentChoices = null;
-        if (this.players.every((pl) => !pl.alive || pl.pendingAugmentChoices === null)) {
-          this.phase = 'planning';
-        }
+        // Only resolveAugmentPhase advances. Auto-advancing on the final pick
+        // made headless callers skip planning on every augment round.
         return { ok: true };
       }
 
@@ -910,7 +930,7 @@ export class MatchEngine {
       }
 
       case 'REDEEM_MERCHANT': {
-        const r = redeemMerchantReward(p, action.tier, this.pool, this.rng, this.roundKey, this.createUnitId);
+        const r = redeemMerchantReward(p, action.tier, this.pool, this.stream('merchant', p.seatIndex), this.roundKey, this.createUnitId);
         return { ok: r.ok, reason: r.reason, events: r.summary ? [r.summary] : undefined };
       }
 
@@ -937,12 +957,12 @@ export class MatchEngine {
     }
     if (aug.params.randomComponents) {
       for (let i = 0; i < aug.params.randomComponents; i++) {
-        p.itemsInventory.push(this.rng.pick(BASE_COMPONENTS).id);
+        p.itemsInventory.push(this.stream('augmentReward', p.seatIndex).pick(BASE_COMPONENTS).id);
       }
     }
     if (aug.params.randomCrafted) {
       for (let i = 0; i < aug.params.randomCrafted; i++) {
-        p.itemsInventory.push(this.rng.pick(CRAFTED_ITEMS).id);
+        p.itemsInventory.push(this.stream('augmentReward', p.seatIndex).pick(CRAFTED_ITEMS).id);
       }
     }
     if (aug.params.grantsReforger) {
@@ -988,7 +1008,7 @@ export class MatchEngine {
       bids,
       vouchersByPlayer: this.auctionVouchers ?? undefined,
       pool: this.pool,
-      rng: this.rng,
+      rng: this.stream('auctionSettlement'),
       createUnitId: this.createUnitId,
     });
 
@@ -1064,7 +1084,7 @@ export class MatchEngine {
     if (roundType === 'pve') {
       const wave = getPveWaveForRound(this.stage, this.roundInStage);
       for (const p of aliveBefore) {
-        const combatSeed = this.rng.nextInt(1, 0x7fffffff);
+        const combatSeed = deriveSeed(this.seed, 'combat', this.roundIndex, p.seatIndex, 'pve');
         const result = simulateCombat(
           {
             playerId: p.playerId,
@@ -1090,9 +1110,7 @@ export class MatchEngine {
 
         const won = result.winner === 0;
         const dmgTaken = won ? 0 : Math.min(8, Math.max(2, result.survivingTeam1 * 2));
-        // Roll PvE loot right here to preserve 100% bit-exact RNG sequence vs legacy resolveCombatPhase(),
-        // but apply items/gold/damage ONLY when finishCombatPhase() settles at combat end!
-        const rolledLoot = this.rollPveLoot(won);
+        const rolledLoot = this.rollPveLoot(won, this.stream('loot', p.seatIndex));
         pveLootGrants.push({
           playerId: p.playerId,
           items: rolledLoot.items,
@@ -1117,7 +1135,7 @@ export class MatchEngine {
       for (const pair of pairs) {
         const p0 = pair.p0;
         const p1 = pair.p1;
-        const combatSeed = this.rng.nextInt(1, 0x7fffffff);
+        const combatSeed = deriveSeed(this.seed, 'combat', this.roundIndex, p0.seatIndex, p1.seatIndex, Number(pair.isGhost));
         const result = simulateCombat(
           {
             playerId: p0.playerId,
@@ -1272,15 +1290,13 @@ export class MatchEngine {
     }
 
     // Handle eliminations & assign placements deterministically
+    const tieOrder = this.stream('placement').shuffle(this.players);
+    const rank = (a: PlayerStateInternal, b: PlayerStateInternal) =>
+      b.hp - a.hp || b.gold - a.gold || b.totalWins - a.totalWins || tieOrder.indexOf(a) - tieOrder.indexOf(b);
     const newlyEliminated = aliveBefore.filter((p) => p.hp <= 0);
     const aliveRemainingCount = aliveBefore.length - newlyEliminated.length;
     if (newlyEliminated.length > 0) {
-      newlyEliminated.sort((a, b) => {
-        if (b.hp !== a.hp) return b.hp - a.hp;
-        if (b.gold !== a.gold) return b.gold - a.gold;
-        if (b.totalWins !== a.totalWins) return b.totalWins - a.totalWins;
-        return a.seatIndex - b.seatIndex;
-      });
+      newlyEliminated.sort(rank);
       for (let i = 0; i < newlyEliminated.length; i++) {
         const elim = newlyEliminated[i];
         elim.alive = false;
@@ -1338,7 +1354,7 @@ export class MatchEngine {
       if (survivors.length === 1) {
         survivors[0].placement = 1;
       } else if (survivors.length > 1) {
-        survivors.sort((a, b) => b.hp - a.hp || b.gold - a.gold || b.totalWins - a.totalWins || a.seatIndex - b.seatIndex);
+        survivors.sort(rank);
         for (let i = 0; i < survivors.length; i++) {
           survivors[i].placement = i + 1;
         }
@@ -1388,6 +1404,8 @@ export class MatchEngine {
   }
 
   private advanceToNextRound(): void {
+    this.usedActions.clear();
+    this.roundStreams.clear();
     this.roundIndex += 1;
     if (this.stage === 1) {
       if (this.roundInStage < SEASON1_RULES.pacing.stage1Rounds) {
@@ -1416,12 +1434,16 @@ export class MatchEngine {
     const nextType = this.getRoundType();
 
     // Refresh unlocked shops in randomized order for strict seat fairness
-    for (const p of this.rng.shuffle(this.getAlivePlayers())) {
+    const shopOrder = this.stream('shopOrder').shuffle(this.getAlivePlayers());
+    // Return all expiring offers before dealing. Only locked offers reserve copies.
+    if (nextType !== 'auction') {
+      for (const p of shopOrder) if (!p.shopLocked) this.pool.releaseShop(p.shop);
+    }
+    for (const p of shopOrder) {
       p.ready = false;
       if (nextType !== 'auction') {
         if (!p.shopLocked) {
-          this.pool.releaseShop(p.shop);
-          p.shop = this.pool.drawShop(p.level, this.rng);
+          p.shop = this.pool.drawShop(p.level, this.stream('shop', p.seatIndex));
         } else {
           p.shopLocked = false;
         }
@@ -1429,8 +1451,8 @@ export class MatchEngine {
     }
 
     if (nextType === 'auction') {
-      this.auctionLots = generateAuctionLots(this.stage, this.pool, this.rng);
-      this.auctionVouchers = computeAuctionVouchers(this.players, this.rng);
+      this.auctionLots = generateAuctionLots(this.stage, this.pool, this.stream('auctionLots'));
+      this.auctionVouchers = computeAuctionVouchers(this.players, this.stream('auctionVouchers'));
       this.pendingAuctionBids.clear();
       this.phase = 'auction';
     } else if (
@@ -1441,7 +1463,7 @@ export class MatchEngine {
       for (const p of this.getAlivePlayers()) {
         const eligible = AUGMENTS.filter((a) => isAugmentEligible(a, p, this.stage));
         const poolAugs = eligible.length >= 3 ? eligible : AUGMENTS.filter((a) => !p.augments.includes(a.id));
-        const picked = this.rng.shuffle(poolAugs).slice(0, 3).map((a) => a.id);
+        const picked = this.stream('augmentChoices', p.seatIndex).shuffle(poolAugs).slice(0, 3).map((a) => a.id);
         p.pendingAugmentChoices = picked;
       }
       this.phase = 'augment_select';
@@ -1487,23 +1509,23 @@ export class MatchEngine {
     }
   }
 
-  private rollPveLoot(won: boolean): { items: string[]; gold: number } {
+  private rollPveLoot(won: boolean, rng: SeededRng): { items: string[]; gold: number } {
     const items: string[] = [];
     let gold = 0;
     if (this.stage === 1) {
-      items.push(this.rng.pick(BASE_COMPONENTS).id);
+      items.push(rng.pick(BASE_COMPONENTS).id);
       if (won) {
         gold = this.roundInStage === 3 ? 3 : 2;
       }
       return { items, gold };
     }
     // Stage 2-7 .. 6-7 PvE treasure wave
-    items.push(this.rng.pick(BASE_COMPONENTS).id);
+    items.push(rng.pick(BASE_COMPONENTS).id);
     if (won) {
       if (this.stage >= 4) {
-        items.push(this.rng.pick(CRAFTED_ITEMS).id);
+        items.push(rng.pick(CRAFTED_ITEMS).id);
       } else {
-        items.push(this.rng.pick(BASE_COMPONENTS).id);
+        items.push(rng.pick(BASE_COMPONENTS).id);
       }
       if (this.stage === 3 || this.stage === 5) {
         items.push('item_remover');
@@ -1516,7 +1538,7 @@ export class MatchEngine {
   private buildPvpPairings(
     alive: PlayerStateInternal[]
   ): Array<{ p0: PlayerStateInternal; p1: PlayerStateInternal; isGhost: boolean }> {
-    const shuffled = this.rng.shuffle(alive);
+    const shuffled = this.stream('pairing').shuffle(alive);
     const used = new Set<string>();
     const pairs: Array<{ p0: PlayerStateInternal; p1: PlayerStateInternal; isGhost: boolean }> = [];
 
@@ -1542,7 +1564,7 @@ export class MatchEngine {
     const leftover = shuffled.find((p) => !used.has(p.playerId));
     if (leftover && alive.length >= 2) {
       const others = alive.filter((p) => p.playerId !== leftover.playerId);
-      const ghostOwner = this.rng.pick(others);
+      const ghostOwner = this.stream('ghost').pick(others);
       pairs.push({ p0: leftover, p1: ghostOwner, isGhost: true });
     }
 

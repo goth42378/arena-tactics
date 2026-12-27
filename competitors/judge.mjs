@@ -47,7 +47,7 @@ export function channel(child) {
 async function turn(engine,id,peer,random){
   let obs=viewV1(engine.getObservation(id))
   const apply=a=>engine.applyAction(id,a).ok
-  let left=48, rejected=0, msg=await peer.ask({obs,left,random})
+  let left=obs.planningActionsLeft, rejected=0, msg=await peer.ask({obs,left,random})
   if(obs.phase==='augment_select'){
     const act=validateAugmentReply(obs,msg)
     if(!act || !apply(act))throw Error('Invalid augment')
@@ -74,15 +74,14 @@ export async function match(peers,seed,index=0,agentSeed=randomInt(1,2**32)){
   const seats=lineup.map((_,i)=>lineup[(i+index)%8])
   const e=new MatchEngine({matchId:'private',seed,recordCombatEvents:false,
     players:seats.map((s,i)=>({playerId:'p'+i,name:s.label,isHuman:false,botId:s.label}))})
-  const order=new SeededRng(deriveSeed(seed,'order'))
   const rejected=peers.map(()=>0)
   for(let phase=0;!e.isFinished();phase++){
     if(phase>=140)throw Error('Match guard')
-    for(const p of order.shuffle(e.getAlivePlayers())){
+    for(const p of e.turnOrder()){
       const s=seats[p.seatIndex], id=p.playerId
       if(e.phase==='augment_select'&&!p.pendingAugmentChoices)continue
       if(!['planning','auction','augment_select'].includes(e.phase))continue
-      const rnd=deriveSeed(agentSeed,phase,s.label)
+      const rnd=deriveSeed(agentSeed,'agent',e.roundIndex,p.seatIndex,e.phase)
       if(s.peer) rejected[peers.indexOf(s.peer)]+=await turn(e,id,s.peer,rnd)
       else {
         const fn={planning:executeBotPlanning,auction:executeBotAuctionBid,augment_select:executeBotAugment}[e.phase]

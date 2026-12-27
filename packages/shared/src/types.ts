@@ -445,6 +445,8 @@ export interface PublicPlayerInfo {
 
 /** Strict sanitized observation delivered to AI bots via AI SDK. */
 export interface PlayerObservation {
+  mode: MatchMode;
+  planningActionsLeft: number | null;
   gameVersion: string;
   rulesVersion: string;
   matchId: string;
@@ -489,6 +491,7 @@ export interface PlayerObservation {
   visiblePoolCounts: Record<string, number>; // Computed ONLY from public boards + own bench/shop (NEVER hidden enemy shops!)
 }
 
+export type MatchMode = 'casual' | 'competitive';
 export type MatchPhase = 'augment_select' | 'planning' | 'auction' | 'combat' | 'finished';
 
 export type PlayerAction =
@@ -541,6 +544,7 @@ export interface SeasonRulesConfig {
     stage1BaseIncome: number[];
     winBonus: number;
     shopRefreshCost: number;
+    firstRefreshDiscountByLevel?: Record<string, number>;
     buyXpCost: number;
     buyXpAmount: number;
     naturalXpPerRound: number;
@@ -553,8 +557,11 @@ export interface SeasonRulesConfig {
   shopSlots: number;
   shopOddsByLevel: Record<string, Record<string, number>>;
   combat: {
+    threeStarByCost: Record<string, { hp: number; ad: number; ap: number }>;
     tickSec: number;
     baseDurationSec: number;
+    rampStartSec: number;
+    damageRampPerSec: number;
     overtimeMaxSec: number;
     overtimeDamageRampPerSec: number;
     overtimeHealReductionPerSec: number;

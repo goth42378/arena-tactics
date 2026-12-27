@@ -14,7 +14,7 @@ export const CombatStatsDrawer: React.FC<CombatStatsDrawerProps> = ({
 }) => {
   const [teamTab, setTeamTab] = useState<0 | 1>(0);
   const [metric, setMetric] = useState<'damage' | 'taken' | 'support'>('damage');
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(() => typeof window !== 'undefined' && window.innerWidth < 1024);
 
   if (!combatResult) return null;
 

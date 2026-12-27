@@ -15,7 +15,7 @@ import {
   executeBotPlanning,
   runAiTurnsForCurrentPhase,
 } from '@arena/ai-sdk';
-import { BASELINE_BALANCED_BOT, EIGHT_ARENA_BOTS, SEVEN_AI_OPPONENTS } from '@arena/bots';
+import { BASELINE_BALANCED_BOT, EIGHT_ARENA_BOTS, SEVEN_AI_OPPONENTS, STAR_CHASER_BOT, COLLECTOR_BOT, CONQUEROR_BOT, EXPEDITION_BOT } from '@arena/bots';
 import { verifyLedgerIntegrity } from '@arena/economy-engine';
 import {
   PlayerPvpRoundLog,
@@ -113,7 +113,6 @@ interface PeakBoardSnap {
 interface LivePlayerTracker {
   timeline: PlayerTimelineInput;
   prevLevel: number;
-  prevRollGold: number;
   elimStage: number;
   acceptedActions: number;
   rejectedActions: number;
@@ -146,7 +145,6 @@ function createLiveTracker(): LivePlayerTracker {
       pvpLogs: [],
     },
     prevLevel: 3,
-    prevRollGold: 0,
     elimStage: 1,
     acceptedActions: 0,
     rejectedActions: 0,
@@ -180,18 +178,6 @@ function updateTrackersBeforeResolve(
         }
       }
       tr.prevLevel = p.level;
-    }
-
-    const rollGoldDelta = p.totalGoldRolled - tr.prevRollGold;
-    if (rollGoldDelta > 0) {
-      tr.timeline.rollGoldByLevel[p.level] = (tr.timeline.rollGoldByLevel[p.level] ?? 0) + rollGoldDelta;
-      const rollsEst = Math.max(1, Math.round(rollGoldDelta / 2));
-      tr.timeline.rollsByLevel[p.level] = (tr.timeline.rollsByLevel[p.level] ?? 0) + rollsEst;
-      if (rollGoldDelta >= 8 && tr.timeline.firstBigRollRound === null) {
-        tr.timeline.firstBigRollRound = rIdx;
-        tr.timeline.firstBigRollLevel = p.level;
-      }
-      tr.prevRollGold = p.totalGoldRolled;
     }
 
     tr.timeline.maxWinStreak = Math.max(tr.timeline.maxWinStreak, p.winStreak);
@@ -248,7 +234,10 @@ function collectRoundCombatTelemetry(
   // Count how many alive players share each primary faction this round (for contested-pivot detection)
   const factionPop = new Map<string, number>();
   const primaryFactionByPid = new Map<string, string | null>();
+  const liveSeats = new Set(engine.lastCombatPairings.flatMap((pair) =>
+    pair.isGhost || pair.isPve ? [pair.team0PlayerId] : [pair.team0PlayerId, pair.team1PlayerId]));
   for (const [pid, snap] of peakMap.entries()) {
+    if (!liveSeats.has(pid)) continue;
     const pf = getPrimaryTrait(snap.activeTraits, 'faction');
     primaryFactionByPid.set(pid, pf);
     if (pf) factionPop.set(pf, (factionPop.get(pf) ?? 0) + 1);
@@ -359,6 +348,18 @@ function collectRoundCombatTelemetry(
   }
 }
 
+// Count actual rolls (including free ones) at the level of the action, not
+// estimated rolls from end-of-round spending after a possible level-up.
+function recordRoll(tr: LivePlayerTracker, level: number, cost: number, engine: MatchEngine, id: string) {
+  const t = tr.timeline;
+  t.rollGoldByLevel[level] = (t.rollGoldByLevel[level] ?? 0) + cost;
+  t.rollsByLevel[level] = (t.rollsByLevel[level] ?? 0) + 1;
+  if (engine.getPlayer(id)!.rollsThisRound >= 4 && t.firstBigRollRound === null) {
+    t.firstBigRollRound = engine.roundIndex;
+    t.firstBigRollLevel = level;
+  }
+}
+
 // ==================== Built-In 8-Bot Match (or Mirror 8× BaselineBalancedBot) ====================
 function runBuiltinAuditMatch(
   gameIndex: number,
@@ -397,6 +398,7 @@ function runBuiltinAuditMatch(
     tr.budgetUsedTotal++;
     if (ev.result.ok) {
       tr.acceptedActions++;
+      if (ev.action.type === 'REFRESH_SHOP') recordRoll(tr, ev.levelBefore, ev.refreshCostBefore, engine, ev.playerId);
     } else {
       tr.rejectedActions++;
       const k = normalizeRejectReason(ev.action.type, ev.result.reason);
@@ -447,6 +449,7 @@ function runBuiltinAuditMatch(
     }
   }
 
+  if (!engine.isFinished()) throw Error('Match phase guard exceeded');
   const players: AuditPlayerRecord[] = engine.players.map((p) => {
     const st = statsMap.get(p.playerId)!;
     const tr = trackers.get(p.playerId)!;
@@ -565,17 +568,23 @@ interface EntrantSpec {
   entryPath: string;
 }
 
+const MIXED_BOTS = [STAR_CHASER_BOT, COLLECTOR_BOT, CONQUEROR_BOT, EXPEDITION_BOT];
+
 async function runExternalAuditMatch(
   gameIndex: number,
   baseSeed: number,
   entrants: EntrantSpec[],
-  workerScriptPath: string
+  workerScriptPath: string,
+  mixed: boolean
 ): Promise<AuditMatchRecord> {
   const seed = baseSeed + gameIndex * 7919;
   const agentSeed = deriveSeed(seed, 'external_agents');
 
   const slots: Array<{ kind: 'external'; spec: EntrantSpec; copyIdx: number } | { kind: 'builtin'; bot: (typeof SEVEN_AI_OPPONENTS)[number] }> = [];
-  if (entrants.length === 4 || entrants.length === 2 || entrants.length === 8) {
+  if (mixed) {
+    for (const spec of entrants) slots.push({ kind: 'external', spec, copyIdx: 0 });
+    for (const bot of MIXED_BOTS) slots.push({ kind: 'builtin', bot });
+  } else if (entrants.length === 4 || entrants.length === 2 || entrants.length === 8) {
     const copies = 8 / entrants.length;
     for (let c = 0; c < copies; c++) {
       for (const spec of entrants) slots.push({ kind: 'external', spec, copyIdx: c });
@@ -618,14 +627,13 @@ async function runExternalAuditMatch(
       })),
     });
 
-    const orderRng = new SeededRng(deriveSeed(seed, 'order'));
     const peakBoards = new Map<string, PeakBoardSnap>();
     const pvpCombats: CombatDurationSample[] = [];
     const lateHeroPerf: HeroCombatPerfSample[] = [];
 
     for (let phase = 0; !engine.isFinished(); phase++) {
       if (phase >= 140) throw new Error('Match phase guard exceeded');
-      for (const p of orderRng.shuffle(engine.getAlivePlayers())) {
+      for (const p of engine.turnOrder()) {
         const seat = p.seatIndex;
         const slot = rotated[seat];
         const pid = p.playerId;
@@ -633,12 +641,12 @@ async function runExternalAuditMatch(
         if (engine.phase === 'augment_select' && !p.pendingAugmentChoices) continue;
         if (!['planning', 'auction', 'augment_select'].includes(engine.phase)) continue;
 
-        const rnd = deriveSeed(agentSeed, phase, seat);
+        const rnd = deriveSeed(agentSeed, 'agent', engine.roundIndex, seat, engine.phase);
         if (slot.kind === 'external') {
           const peer = channels.get(seat)!;
           const t0 = performance.now();
           let obs = viewV1(engine.getObservation(pid));
-          let left = 48;
+          let left = engine.planningActionsLeft(pid)!;
           let msg = await peer.ask({ obs, left, random: rnd });
           if (obs.phase === 'augment_select') {
             const act = validateAugmentReply(obs, msg);
@@ -665,12 +673,14 @@ async function runExternalAuditMatch(
               }
               if (ok) {
                 tr.acceptedActions++;
+                if (act.type === 'REFRESH_SHOP') recordRoll(tr, obs.self.level, obs.self.refreshCost, engine, pid);
               } else {
                 tr.rejectedActions++;
                 const rk = normalizeRejectReason(act?.type ?? String(msg.action?.type ?? 'INVALID'), reason);
                 tr.rejectedByReason[rk] = (tr.rejectedByReason[rk] ?? 0) + 1;
               }
-              msg = await peer.ask({ obs: viewV1(engine.getObservation(pid)), ok, left: --left });
+              obs = viewV1(engine.getObservation(pid));
+              msg = await peer.ask({ obs, ok, left: --left });
             }
             engine.applyAction(pid, { type: 'SET_READY', ready: true });
           }
@@ -681,21 +691,23 @@ async function runExternalAuditMatch(
         } else {
           const t0 = performance.now();
           if (engine.phase === 'planning') tr.planningRounds++;
-          const fn = {
-            planning: (e: MatchEngine, id: string, b: typeof slot.bot, r: SeededRng) =>
-              executeBotPlanning(e, id, b, r, undefined, (ev) => {
-                tr.budgetUsedTotal++;
-                if (ev.result.ok) tr.acceptedActions++;
-                else {
-                  tr.rejectedActions++;
-                  const rk = normalizeRejectReason(ev.action.type, ev.result.reason);
-                  tr.rejectedByReason[rk] = (tr.rejectedByReason[rk] ?? 0) + 1;
-                }
-              }),
-            auction: executeBotAuctionBid,
-            augment_select: executeBotAugment,
-          }[engine.phase as 'planning' | 'auction' | 'augment_select'];
-          fn(engine, pid, slot.bot, new SeededRng(rnd));
+          const stats = createBotStats(slot.bot.meta.id);
+          const botRng = new SeededRng(rnd);
+          if (engine.phase === 'planning') {
+            executeBotPlanning(engine, pid, slot.bot, botRng, stats, (ev) => {
+              tr.budgetUsedTotal++;
+              if (ev.result.ok) {
+                tr.acceptedActions++;
+                if (ev.action.type === 'REFRESH_SHOP') recordRoll(tr, ev.levelBefore, ev.refreshCostBefore, engine, pid);
+              } else {
+                tr.rejectedActions++;
+                const rk = normalizeRejectReason(ev.action.type, ev.result.reason);
+                tr.rejectedByReason[rk] = (tr.rejectedByReason[rk] ?? 0) + 1;
+              }
+            });
+          } else if (engine.phase === 'auction') executeBotAuctionBid(engine, pid, slot.bot, botRng, stats);
+          else executeBotAugment(engine, pid, slot.bot, botRng, stats);
+          tr.fallbacks += stats.fallbackCount;
           const dtMs = performance.now() - t0;
           tr.decisionMsSum += dtMs;
           tr.decisionCount++;
@@ -817,15 +829,17 @@ async function main() {
   }
 
   const mode = (args.mode ?? 'builtin') as 'builtin' | 'mirror' | 'external';
+  const mixed = args.mixed === 'true';
+  if (mixed && mode !== 'external') throw Error('--mixed requires --mode external');
   const games = Math.max(1, Number(args.games ?? (mode === 'external' ? 100 : 400)));
   const baseSeed = Number(args.seed ?? 20261226);
   const suiteName =
     args.name ??
-    (mode === 'mirror'
+    (mixed ? '四家外部 AI 与追三、羁绊、节奏、速八各一席混合验证' : mode === 'mirror'
       ? '8 副本镜像座位公平性检验 (BaselineBalancedBot)'
       : mode === 'builtin'
-        ? '内置 8 人格 AI 生态体检 (V0.3.2)'
-        : '冻结 4 强外部 AI 同场回归验证 (V0.3.2)');
+        ? '内置 8 人格 AI 生态体检 (V0.4.0)'
+        : '冻结 4 强外部 AI 同场回归验证 (V0.4.0)');
   const outJson = args.outJson ?? path.resolve(process.cwd(), `reports/balance_audit_${mode}_${games}.json`);
   const outMd = args.outMd ?? outJson.replace(/\.json$/i, '.md');
   fs.mkdirSync(path.dirname(outJson), { recursive: true });
@@ -901,6 +915,10 @@ async function main() {
     if (entrants.length === 0) {
       throw new Error('--entrants is required in external mode (format: Name1=path1,Name2=path2,...)');
     }
+    if (entrants.length > 8 || (mixed && entrants.length !== 4)) throw Error('Expected 1–8 entrants, exactly four in mixed mode');
+    if (mixed) {
+      for (const { meta } of MIXED_BOTS) entrantsMeta.push({ id: meta.id, name: meta.name, kind: 'builtin' });
+    }
     for (const e of entrants) {
       entrantsMeta.push({
         id: e.id,
@@ -920,7 +938,7 @@ async function main() {
     const results = await runPool(indices, concurrency, async (gIdx) => {
       for (let attempt = 0; attempt < 2; attempt++) {
         try {
-          const rec = await runExternalAuditMatch(gIdx, baseSeed, entrants, workerScript);
+          const rec = await runExternalAuditMatch(gIdx, baseSeed, entrants, workerScript, mixed);
           if (attempt > 0) retriedGames++;
           doneCount++;
           if (doneCount % 10 === 0 || doneCount === games) {
@@ -952,9 +970,10 @@ async function main() {
     rulesVersion: SEASON1_RULES.rulesVersion,
     gitCommit: resolveGitCommit(args.commit),
     rulesConfigSha256: sha256File(rulesConfigPath),
+    sourceArchiveSha256: args.sourceArchive ? sha256File(path.resolve(args.sourceArchive)) : undefined,
     baseSeed,
     seedFormula: 'baseSeed + gameIndex * 7919',
-    seatRotationPolicy: 'seat = (slot + gameIndex) % 8',
+    seatRotationPolicy: 'slot = (seat + gameIndex) % 8',
     startedAt,
     finishedAt,
     hostEnv: {
@@ -989,6 +1008,10 @@ async function main() {
   );
   console.log(`[balanceAudit] Saved JSON -> ${outJson}`);
   console.log(`[balanceAudit] Saved MD   -> ${outMd}`);
+  if (matches.length !== games || matches.some((m) => !m.poolConserved || !m.ledgerConserved ||
+      m.players.map((p) => p.placement).sort().join() !== '1,2,3,4,5,6,7,8')) {
+    throw Error('Incomplete sample, conservation failure, or invalid standings');
+  }
 }
 
 main().catch((err) => {

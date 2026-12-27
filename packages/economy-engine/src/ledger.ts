@@ -38,10 +38,10 @@ export function computeExpectedInterest(player: PlayerStateInternal): number {
 
 export function getRefreshCost(player: PlayerStateInternal): number {
   const base = SEASON1_RULES.economy.shopRefreshCost; // 2
-  if (player.augments.includes('aug_clearance_sale') && player.rollsThisRound === 0) {
-    return Math.max(0, base - 1);
-  }
-  return base;
+  if (player.rollsThisRound !== 0) return base;
+  const levelDiscount = SEASON1_RULES.economy.firstRefreshDiscountByLevel?.[player.level] ?? 0;
+  const augmentDiscount = player.augments.includes('aug_clearance_sale') ? 1 : 0;
+  return Math.max(0, base - levelDiscount - augmentDiscount);
 }
 
 export function addXpAndLevelUp(player: PlayerStateInternal, xpGain: number): number {

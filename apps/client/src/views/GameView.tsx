@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AuctionResult, CombatResult, ConstructType, PlayerAction, TraitId, UnitInstance } from '@arena/shared';
-import { SeededRng } from '@arena/shared';
+import { SeededRng, deriveSeed, MAX_ACTIONS_PER_PLANNING_ROUND, type MatchMode } from '@arena/shared';
 import {
   ALL_TRAITS,
   AUGMENT_BY_ID,
@@ -16,7 +16,7 @@ import {
   isConsumable,
 } from '@arena/content';
 import { MatchEngine } from '@arena/game-core';
-import { runAiTurnsForCurrentPhase } from '@arena/ai-sdk';
+import { runAiTurnsForCurrentPhase, wouldStarUp } from '@arena/ai-sdk';
 import { SEVEN_AI_OPPONENTS } from '@arena/bots';
 import { exportMatchReplay, MatchReplayFile } from '@arena/replay';
 import { ArenaCanvas, ArenaCanvasHandle } from '../pixi/ArenaCanvas';
@@ -31,6 +31,7 @@ import { CombatStatsDrawer } from '../ui/CombatStatsDrawer';
 import { FloatingTooltip, HoverPayload, computeDisplayUnitStats } from '../ui/FloatingTooltip';
 
 interface GameViewProps {
+  mode: MatchMode;
   settings: ClientSettings;
   onUpdateSettings: (next: ClientSettings) => void;
   onOpenSettings: () => void;
@@ -41,7 +42,8 @@ interface GameViewProps {
 
 const HUMAN_ID = 'human';
 
-function createSoloMatch(seed: number) {
+function createSoloMatch(mode: MatchMode) {
+  const seed = crypto.getRandomValues(new Uint32Array(1))[0];
   const players = [
     { playerId: HUMAN_ID, name: '你 (封神执棋人)', isHuman: true, botId: 'human' },
     ...SEVEN_AI_OPPONENTS.map((bot, i) => ({
@@ -52,13 +54,22 @@ function createSoloMatch(seed: number) {
     })),
   ];
   const engine = new MatchEngine({
-    matchId: `solo_${seed}`,
+    matchId: `solo_${crypto.getRandomValues(new Uint32Array(1))[0]}`,
+    mode,
     seed,
     recordCombatEvents: true,
     players,
   });
   const botMap = new Map(SEVEN_AI_OPPONENTS.map((b, i) => [`ai_${i}`, b]));
-  return { engine, botMap, aiRng: new SeededRng(seed ^ 0x9e3779b9) };
+  const aiRng = new SeededRng(deriveSeed(seed, 'soloBots'));
+  const playBots = (before: boolean) => {
+    const split = mode === 'competitive' && engine.getPlayer(HUMAN_ID)?.alive;
+    if (engine.isFinished() || (before && !split)) return;
+    runAiTurnsForCurrentPhase(engine, botMap, aiRng, undefined, undefined,
+      split ? (before ? 'beforeHuman' : 'afterHuman') : 'all');
+  };
+  playBots(true);
+  return { engine, botMap, aiRng, playBots };
 }
 
 function flipCombatPerspective(res: CombatResult): CombatResult {
@@ -94,6 +105,7 @@ function flipCombatPerspective(res: CombatResult): CombatResult {
 }
 
 export const GameView: React.FC<GameViewProps> = ({
+  mode,
   settings,
   onUpdateSettings,
   onOpenSettings,
@@ -103,7 +115,7 @@ export const GameView: React.FC<GameViewProps> = ({
 }) => {
   const sessionRef = useRef<ReturnType<typeof createSoloMatch> | null>(null);
   if (!sessionRef.current) {
-    sessionRef.current = createSoloMatch(Math.floor(Date.now() % 10000000));
+    sessionRef.current = createSoloMatch(mode);
   }
 
   const [, setTick] = useState(0);
@@ -159,7 +171,9 @@ export const GameView: React.FC<GameViewProps> = ({
   const humanInternal = engine.getPlayer(HUMAN_ID)!;
   const viewingPlayer = engine.getPlayer(viewingPlayerId) ?? humanInternal;
   const isViewingSelf = viewingPlayer.playerId === HUMAN_ID;
-  const canShopOrBench = (engine.phase === 'planning' || engine.phase === 'combat') && humanInternal.alive;
+  const competitive = mode === 'competitive';
+  const canShopOrBench = (engine.phase === 'planning' || (!competitive && engine.phase === 'combat')) &&
+    humanInternal.alive && obs.planningActionsLeft !== 0 && !auctionReveal;
 
   // Persist replay once when match ends
   useEffect(() => {
@@ -189,26 +203,12 @@ export const GameView: React.FC<GameViewProps> = ({
           );
           return false;
         }
-        const isBenchUnit = (uid: string) => human.bench.some((u) => u.instanceId === uid);
-        const allowedInCombat =
-          action.type === 'BUY_SHOP' ||
-          action.type === 'REFRESH_SHOP' ||
-          action.type === 'BUY_XP' ||
-          action.type === 'TOGGLE_LOCK_SHOP' ||
-          action.type === 'COMBINE_ITEMS' ||
-          (action.type === 'SELL_UNIT' && isBenchUnit(action.instanceId)) ||
-          (action.type === 'MOVE_TO_BENCH' && isBenchUnit(action.instanceId)) ||
-          ((action.type === 'EQUIP_ITEM' || action.type === 'USE_CONSUMABLE') && isBenchUnit(action.targetInstanceId));
-
-        if (!allowedInCombat) {
-          showToast('战斗中暂不可调整场上参战棋子，可继续买牌(1-5)、卖备战席(E)、刷新(D)与升级(F)');
-          return false;
-        }
       }
       const levelBefore = human?.level ?? 1;
       const res = eng.applyAction(HUMAN_ID, action);
       if (!res.ok) {
         showToast(res.reason ?? '操作无效');
+        refresh();
         return false;
       }
       const levelAfter = eng.getPlayer(HUMAN_ID)?.level ?? levelBefore;
@@ -254,15 +254,15 @@ export const GameView: React.FC<GameViewProps> = ({
   const startCombatRound = useCallback(() => {
     const sess = sessionRef.current!;
     const eng = sess.engine;
-    if (eng.isFinished() || activeCombat || eng.phase === 'auction') return;
+    if (eng.isFinished() || activeCombat || eng.phase === 'auction' || eng.phase === 'combat') return;
 
     if (eng.phase === 'augment_select') {
-      runAiTurnsForCurrentPhase(eng, sess.botMap, sess.aiRng);
+      sess.playBots(false);
       eng.resolveAugmentPhase();
+      sess.playBots(true);
     }
 
-    // Run all 7 AI planning turns fairly via read-only PlayerObservation
-    runAiTurnsForCurrentPhase(eng, sess.botMap, sess.aiRng);
+    sess.playBots(false);
     const roundKeyNow = eng.roundKey;
     const pairings = eng.beginCombatPhase();
 
@@ -293,6 +293,7 @@ export const GameView: React.FC<GameViewProps> = ({
       });
     } else {
       eng.finishCombatPhase();
+      sess.playBots(true);
       setPrepSecLeft(getPrepSeconds(eng.stage));
     }
     refresh();
@@ -301,10 +302,12 @@ export const GameView: React.FC<GameViewProps> = ({
   // Trigger combat end (Phase 2): NOW apply damage, PvE loot, economy settlement, pending star-ups & auto-refresh shop!
   const finishCombatPlayback = useCallback(() => {
     setActiveCombat(null);
+    setCombatPaused(false);
     setCombatClock({ cur: 0, total: 0 });
     const eng = sessionRef.current!.engine;
     if (eng.phase === 'combat') {
       const summary = eng.finishCombatPhase();
+      sessionRef.current!.playBots(true);
       const starUps = summary.postCombatStarUps?.[HUMAN_ID];
       if (starUps && starUps.length > 0) {
         if (starUps.some((e) => e.includes('3★'))) soundEngine.play('star_up_3');
@@ -345,10 +348,11 @@ export const GameView: React.FC<GameViewProps> = ({
     (augmentId: string) => {
       const sess = sessionRef.current!;
       const eng = sess.engine;
-      eng.applyAction(HUMAN_ID, { type: 'CHOOSE_AUGMENT', augmentId });
+      if (!eng.applyAction(HUMAN_ID, { type: 'CHOOSE_AUGMENT', augmentId }).ok) return;
       soundEngine.play('augment_pick');
-      runAiTurnsForCurrentPhase(eng, sess.botMap, sess.aiRng);
+      sess.playBots(false);
       eng.resolveAugmentPhase();
+      sess.playBots(true);
       showToast(`已选择强化符文：${AUGMENT_BY_ID[augmentId]?.name ?? augmentId}`);
       setPrepSecLeft(getPrepSeconds(eng.stage));
       refresh();
@@ -361,10 +365,11 @@ export const GameView: React.FC<GameViewProps> = ({
     (lotIndex: number | null, amount: number) => {
       const sess = sessionRef.current!;
       const eng = sess.engine;
-      eng.applyAction(HUMAN_ID, { type: 'SUBMIT_AUCTION_BID', lotIndex, amount });
+      if (!eng.applyAction(HUMAN_ID, { type: 'SUBMIT_AUCTION_BID', lotIndex, amount }).ok) return;
       soundEngine.play('auction_bid');
-      runAiTurnsForCurrentPhase(eng, sess.botMap, sess.aiRng);
+      sess.playBots(false);
       const res = eng.resolveAuctionPhase();
+      sess.playBots(true);
       setAuctionReveal(res);
       window.setTimeout(() => soundEngine.play('auction_gavel'), 160);
       refresh();
@@ -403,7 +408,7 @@ export const GameView: React.FC<GameViewProps> = ({
         return;
       }
       if (e.code === settings.hotkeys.pause) {
-        setCombatPaused((p) => !p);
+        if (activeCombat) setCombatPaused((p) => !p);
         return;
       }
       if (e.code === settings.hotkeys.returnHome) {
@@ -625,7 +630,7 @@ export const GameView: React.FC<GameViewProps> = ({
   }, [dispatchAction, handleEquipOrConsume, humanInternal.itemsInventory, pointerDrag]);
 
   const handleRestartMatch = () => {
-    sessionRef.current = createSoloMatch(Math.floor(Date.now() % 10000000) + 13);
+    sessionRef.current = createSoloMatch(mode);
     setActiveCombat(null);
     setAuctionReveal(null);
     setSavedReplay(null);
@@ -674,20 +679,11 @@ export const GameView: React.FC<GameViewProps> = ({
     [engine.players, engine.roundIndex, engine.phase]
   );
 
-  // Owned champion counts for Shop upgrade indicator
-  const ownedCounts = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const u of [...humanInternal.board, ...humanInternal.bench]) {
-      if (u.star === 1) map.set(u.championId, (map.get(u.championId) ?? 0) + 1);
-    }
-    return map;
-  }, [humanInternal.board, humanInternal.bench]);
-
   const clockworkCount = viewingPlayer.activeTraits.clockwork_forge ?? 0;
   const merchantActive = (viewingPlayer.activeTraits.gold_sail_guild ?? 0) >= 2 || viewingPlayer.merchantCargo >= 4;
 
   return (
-    <div className="game-layout">
+    <div className="game-layout solo-layout">
       {toast && <div className="toast-banner">{toast}</div>}
 
       {/* ==================== TOP HUD ==================== */}
@@ -749,9 +745,11 @@ export const GameView: React.FC<GameViewProps> = ({
 
         <div className="hud-group">
           <AudioQuickButtons settings={settings} onChange={onUpdateSettings} />
-          <span className="pill" title="本局确定性随机种子">
-            Seed #{engine.seed}
-          </span>
+          {competitive && !engine.isFinished() ? (
+            <span className="pill" title="每席备战最多提交 48 次，提交后被拒也计次。查看信息不计次。">
+              公平竞技{engine.phase === 'planning' ? ` · ${obs.planningActionsLeft}/${MAX_ACTIONS_PER_PLANNING_ROUND} 步` : ''}
+            </span>
+          ) : <span className="pill" title="本局确定性随机种子">Seed #{engine.seed}</span>}
           <button className="btn btn-sm" onClick={() => { soundEngine.play('ui_click'); onOpenCodex(); }}>
             图鉴
           </button>
@@ -815,6 +813,7 @@ export const GameView: React.FC<GameViewProps> = ({
                   return (
                     <button
                       key={ct}
+                      disabled={!canShopOrBench || Boolean(activeCombat)}
                       className={`btn btn-sm ${active ? 'btn-gold' : ''}`}
                       style={{ justifyContent: 'flex-start', fontSize: 11 }}
                       onClick={() =>
@@ -849,7 +848,7 @@ export const GameView: React.FC<GameViewProps> = ({
                   <button
                     key={r.tier}
                     className="btn btn-sm"
-                    disabled={humanInternal.merchantCargo < r.costCargo || Boolean(activeCombat)}
+                    disabled={!canShopOrBench || humanInternal.merchantCargo < r.costCargo || Boolean(activeCombat)}
                     title={r.label}
                     style={{ fontSize: 10, padding: '3px 4px' }}
                     onClick={() => dispatchAction({ type: 'REDEEM_MERCHANT', tier: r.tier })}
@@ -885,6 +884,9 @@ export const GameView: React.FC<GameViewProps> = ({
 
         {/* Center: PixiJS 8 8x7 Hex Arena */}
         <main className="arena-stage">
+          {activeCombat && competitive && (
+            <div className="arena-stage-header">公平竞技 · 全员操作已锁定，战斗结束后继续备战</div>
+          )}
           {activeCombat && canShopOrBench && (
             <div className="arena-stage-header" style={{ color: '#a7f3d0', borderBottomColor: 'rgba(16,185,129,0.35)' }}>
               <span>战斗进行中 · 当前仍为本回合商店（战后自动刷新），可同步买牌(1-5)、卖备战席(E)、刷新(D)、买经验(F)或锁店</span>
@@ -893,7 +895,10 @@ export const GameView: React.FC<GameViewProps> = ({
 
           {!isViewingSelf && !activeCombat && (
             <div className="arena-stage-header">
-              <span>正在侦察对手：{viewingPlayer.name}</span>
+              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {viewingPlayer.name} · 备战席 {obs.opponents.find((o) => o.playerId === viewingPlayerId)?.benchPreview
+                  .map((u) => `${CHAMPION_BY_ID[u.championId]?.name ?? u.championId}${u.star}★`).join('、') || '空'}
+              </span>
               <button className="btn btn-sm btn-cyan" onClick={() => setViewingPlayerId(HUMAN_ID)}>
                 返回己方棋盘 (Space)
               </button>
@@ -947,7 +952,7 @@ export const GameView: React.FC<GameViewProps> = ({
               pointerDrag?.moved ? (pointerDrag.kind === 'item' ? 'item' : 'unit') : null
             }
             externalDragPoint={pointerDrag?.moved ? { x: pointerDrag.x, y: pointerDrag.y } : null}
-            allowDrag={isViewingSelf && !activeCombat && engine.phase === 'planning'}
+            allowDrag={isViewingSelf && !activeCombat && canShopOrBench}
             onHoverUnit={(info) => {
               if (!info) {
                 setHoverPayload((prev) => (prev?.kind === 'unit' ? null : prev));
@@ -1348,7 +1353,7 @@ export const GameView: React.FC<GameViewProps> = ({
                     }
                   }}
                   onDoubleClick={() => {
-                    if (unit && !activeCombat && engine.phase === 'planning') {
+                    if (unit && !activeCombat && canShopOrBench) {
                       handleQuickDeployUnit(unit);
                     }
                   }}
@@ -1458,9 +1463,10 @@ export const GameView: React.FC<GameViewProps> = ({
               <button
                 className="btn btn-gold btn-sm"
                 disabled={!canShopOrBench || obs.self.gold < obs.self.refreshCost}
+                title="每回合 5 至 7 人口首次主动刷新减 1 金币，仙市折扣额外减 1。商店自动换牌不消耗优惠。"
                 onClick={() => dispatchAction({ type: 'REFRESH_SHOP' })}
               >
-                刷新 {obs.self.refreshCost}g (D)
+                {obs.self.refreshCost < SEASON1_RULES.economy.shopRefreshCost ? '首刷' : '刷新'} {obs.self.refreshCost}g (D)
               </button>
             </div>
 
@@ -1482,14 +1488,17 @@ export const GameView: React.FC<GameViewProps> = ({
           <div className="panel shop-strip">
             {obs.self.shop.map((slot) => {
               const def = slot.championId ? CHAMPION_BY_ID[slot.championId] : null;
-              const owned1 = def ? (ownedCounts.get(def.id) ?? 0) : 0;
+              const preview = def ? wouldStarUp(obs, def.id) : null;
+              const owned1 = preview?.owned1StarInScope ?? 0;
               const canAfford = obs.self.gold >= slot.cost;
-              const willUpgrade = owned1 >= 2;
+              const willUpgrade = canShopOrBench && preview?.upgrades;
               return (
                 <div
                   key={slot.slotIndex}
+                  aria-disabled={!canShopOrBench || slot.purchased || !def}
                   className={`shop-card ${slot.purchased || !def ? 'purchased' : ''} ${!canAfford ? 'unaffordable' : ''} ${willUpgrade && !slot.purchased ? 'upgrade-glow' : ''}`}
-                  style={{ borderColor: def ? COST_COLORS[def.cost] : '#334155' }}
+                  style={{ borderColor: def ? COST_COLORS[def.cost] : '#334155',
+                    ...(!canShopOrBench ? { opacity: 0.56, cursor: 'not-allowed' } : {}) }}
                   onMouseMove={(e) => {
                     if (def && !slot.purchased) {
                       setHoverPayload({ kind: 'shop', championId: def.id, x: e.clientX, y: e.clientY });
@@ -1505,7 +1514,7 @@ export const GameView: React.FC<GameViewProps> = ({
                 >
                   {def && !slot.purchased ? (
                     <>
-                      <div style={{ display: 'flex', gap: 7, alignItems: 'center' }}>
+                      <div className="solo-shop-hero">
                         <ChampionArt championId={def.id} size={42} />
                         <div style={{ flex: 1, minWidth: 0 }}>
                           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -1514,19 +1523,19 @@ export const GameView: React.FC<GameViewProps> = ({
                             </b>
                             <span style={{ fontSize: 12, fontWeight: 900, color: 'var(--gold-bright)' }}>{def.cost}g</span>
                           </div>
-                          <div style={{ fontSize: 10, color: 'var(--cyan)', marginTop: 2 }}>
+                          <div className="solo-shop-traits" style={{ fontSize: 10, color: 'var(--cyan)', marginTop: 2 }}>
                             {TRAIT_BY_ID[def.faction]?.name} · {def.classes.map((c) => TRAIT_BY_ID[c]?.name).join('/')}
                           </div>
-                          <div style={{ fontSize: 10, color: 'var(--text-dim)', marginTop: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                          <div className="solo-shop-skill" style={{ fontSize: 10, color: 'var(--text-dim)', marginTop: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                             {def.ability.name}
                           </div>
                         </div>
                       </div>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 4, fontSize: 10 }}>
                         <span style={{ color: willUpgrade ? '#fde047' : owned1 === 1 ? '#38bdf8' : 'var(--text-muted)', fontWeight: 700 }}>
-                          {willUpgrade ? '★ 购入立即升星!' : owned1 === 1 ? '已有 1 张 (凑对)' : `快捷键 ${slot.slotIndex + 1}`}
+                          {!canShopOrBench ? '暂停交易' : willUpgrade ? `购入升至 ${preview?.targetStar}★` : owned1 === 1 ? '已有 1 张 (凑对)' : `快捷键 ${slot.slotIndex + 1}`}
                         </span>
-                        {def.permanentGrowth && <span style={{ color: '#f59e0b', fontWeight: 700 }}>永久成长</span>}
+                        {def.permanentGrowth && <span className="growth-hint" style={{ color: '#f59e0b', fontWeight: 700 }}>永久成长</span>}
                       </div>
                     </>
                   ) : (
@@ -1548,7 +1557,7 @@ export const GameView: React.FC<GameViewProps> = ({
         />
       )}
 
-      {!activeCombat && (engine.phase === 'auction' || auctionReveal) && (
+      {!activeCombat && ((engine.phase === 'auction' && humanInternal.alive) || auctionReveal) && (
         <AuctionModal
           roundKey={auctionReveal?.roundKey ?? engine.roundKey}
           lots={obs.auctionLots}

@@ -3,6 +3,24 @@ import rulesJson from '../../../configs/season1_rules.json';
 
 export const SEASON1_RULES: SeasonRulesConfig = rulesJson as SeasonRulesConfig;
 
+const ONE_STAR = { hp: 1, ad: 1, ap: 0 };
+const TWO_STAR = { hp: 1.8, ad: 1.55, ap: 0 };
+
+/** Global damage ramps continuously, without changing attack or spell clocks. */
+export function combatDamageMultiplier(seconds: number) {
+  const c = SEASON1_RULES.combat;
+  const regular = Math.max(0, Math.min(seconds, c.baseDurationSec) - c.rampStartSec);
+  const overtime = Math.max(0, seconds - c.baseDurationSec);
+  return 1 + regular * c.damageRampPerSec + overtime * c.overtimeDamageRampPerSec;
+}
+
+/** HP and AD are base multipliers, AP is a flat bonus. Shared with the client. */
+export function starStats(cost: number, star: 1 | 2 | 3) {
+  if (star === 1) return ONE_STAR;
+  if (star === 2) return TWO_STAR;
+  return SEASON1_RULES.combat.threeStarByCost[cost] ?? SEASON1_RULES.combat.threeStarByCost[5];
+}
+
 export function getStreakBonus(streak: number, rules: SeasonRulesConfig = SEASON1_RULES): number {
   let bonus = 0;
   for (const row of rules.economy.streakBonuses) {

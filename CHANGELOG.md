@@ -1,5 +1,14 @@
 # CHANGELOG.md
 
+## [0.4.0] - 2026-12-27 (`s1-xiyou-v0.4.0`)
+
+- 新增双方久战增伤与棋盘提示。前 12 秒不变，之后逐步提高伤害，30 秒转入加时。
+- 修正普攻周期、毒伤及灼烧的结算时机、开场护盾与济世、重复友军光环和击退免控。财神宝阁 3 至 6 档提示对应实际发奖。
+- 将随机数按用途、回合及相关席位派生。未锁定商店先统一退牌再发牌。同轮同分淘汰不再按座位编号排序。
+- 增加公平竞技入口，休闲交易保留。竞技每轮 48 次备战提交，战斗期全员锁定，随机安排人类和 AI 的顺序。统一神通结束后的备战阶段。
+- 更新中期首刷、商店概率、等级经验、三星成长和阶段伤害。内置 AI 根据同行、已有张数和血量选择追三时机并清理失去价值的备战牌。
+- 回放格式升级为 1.1。新增混合联赛、实际刷新次数及终局等级分布统计。详见 [V0.4 对照报告](docs/BALANCE_AUDIT_V040.md)。
+
 ## [0.3.2] - 2026-12-27 (`main`, rules `s1-xiyou-v0.3.2`)
 ### Quality, Engine Correctness, Built-In AI Legality, Archetype V2 & Fairness Audit (Balance Strictly Frozen at V0.3.1)
 - **Built-In AI Zero-Illegal Overhaul & Public Read-Only Legality SDK (`packages/ai-sdk/src/legality.ts`, `packages/bots/src/{heuristics,randomLegalBot}.ts`)**:

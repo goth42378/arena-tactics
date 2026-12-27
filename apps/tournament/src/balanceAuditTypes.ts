@@ -177,6 +177,7 @@ export interface ReproducibilityMetadata {
   rulesVersion: string;
   gitCommit: string;
   rulesConfigSha256: string;
+  sourceArchiveSha256?: string;
   baseSeed: number;
   seedFormula: string;
   seatRotationPolicy: string;
@@ -201,6 +202,7 @@ export interface ReproducibilityMetadata {
 }
 
 export interface BalanceAuditSummary {
+  finalLevelDistribution: Array<{ level: number; entries: number; top4: number; wins: number }>;
   suiteName: string;
   mode: 'builtin' | 'mirror' | 'external';
   gameVersion: string;
@@ -788,7 +790,7 @@ export function aggregateBalanceAudit(opts: {
         avgAuctionSpent: r2(c.aucSum / Math.max(1, c.n)),
         acceptedActions: c.acc,
         rejectedActions: c.rej,
-        rejectRatePct: pct(c.rej, attempted),
+        rejectRatePct: attempted ? Number((c.rej * 100 / attempted).toFixed(5)) : 0,
         avgBudgetUsedPerRound: r2(c.budgetUsed / Math.max(1, c.planRounds)),
         fallbacks: c.fallbacks,
         timeouts: c.timeouts,
@@ -1069,6 +1071,19 @@ export function aggregateBalanceAudit(opts: {
   return {
     suiteName: opts.suiteName,
     mode: opts.mode,
+    finalLevelDistribution: Array.from({ length: 7 }, (_, i) => {
+      const level = i + 3;
+      let entries = 0, top4 = 0, wins = 0;
+      for (const match of opts.matches) {
+        for (const p of match.players) {
+          if (p.finalLevel !== level) continue;
+          entries++;
+          if (p.placement <= 4) top4++;
+          if (p.placement === 1) wins++;
+        }
+      }
+      return { level, entries, top4, wins };
+    }),
     gameVersion: reproducibility.gameVersion,
     rulesVersion: reproducibility.rulesVersion,
     gitCommit: reproducibility.gitCommit,
@@ -1085,7 +1100,7 @@ export function aggregateBalanceAudit(opts: {
       totalAttempted,
       totalAccepted,
       totalRejected,
-      rejectRatePct: pct(totalRejected, totalAttempted),
+      rejectRatePct: totalAttempted ? Number((100 * totalRejected / totalAttempted).toFixed(5)) : 0,
       avgBudgetUsedPerRound: r2(totalBudgetUsed / Math.max(1, totalPlanningRounds)),
       totalFallbacks,
       totalTimeouts,
@@ -1161,6 +1176,11 @@ function renderSingleSuiteSection(s: BalanceAuditSummary): string {
   lines.push(`- **系统完整性**：卡池守恒 **${s.poolConservationRatePct}%** ｜ 账本守恒 **${s.ledgerConservationRatePct}%** ｜ 失败局 **${s.failedGames}** ｜ 均回合 **${s.avgRounds}**`);
   lines.push(`- **操作卫生**：合法执行 **${s.actionHygiene.totalAccepted}** ｜ 非法拒绝 **${s.actionHygiene.totalRejected}** (${s.actionHygiene.rejectRatePct}%) ｜ 场均准备期行动预算 **${s.actionHygiene.avgBudgetUsedPerRound}/48** ｜ 回退 **${s.actionHygiene.totalFallbacks}** ｜ 超时 **${s.actionHygiene.totalTimeouts}**`);
   lines.push(`- **座位公平性**：最大偏差 **${s.seatFairness.maxDeviationFrom45}**（各席均名：\`${s.seatFairness.avgBySeat.join(', ')}\`）`);
+  if (s.reproducibility.sourceArchiveSha256) lines.push(`- 验证包 SHA-256 为 \`${s.reproducibility.sourceArchiveSha256}\``);
+  if (s.finalLevelDistribution) {
+    const rows = s.finalLevelDistribution.filter((row) => row.entries);
+    lines.push('- 最终人口分布（人次 / 前四 / 冠军） ' + rows.map((r) => `${r.level} 人口 ${r.entries}/${r.top4}/${r.wins}`).join(' ｜ '));
+  }
   const sep = s.archetypeV2.fiveCostSeparation;
   lines.push(`- **吃鸡 5 费真相分离（V2 核心指标）**：吃鸡板上有 5 费卡 **${sep.winnersHasFiveCostPct}%** ｜ 其中 **真正以 5 费为主C输出仅 ${sep.winnersFiveCostPrimaryCarryPct}%** ｜ **5 费仅作辅助/挂件占 ${sep.winnersFiveCostSplashOnlyPct}%** ｜ 吃鸡阵容 5 费平均有效伤害占比 **${sep.winnersAvgFiveCostDmgSharePct}%**（对比旧 Legacy 口径「五费大成」为 **${s.archetypeEcology.fiveCostCapWinSharePct}%**）`);
   lines.push('');
@@ -1227,7 +1247,7 @@ function renderSingleSuiteSection(s: BalanceAuditSummary): string {
 }
 
 export function renderCombinedBalanceMarkdown(suites: BalanceAuditSummary[]): string {
-  const ver = suites[0]?.gameVersion ?? '0.3.2';
+  const ver = suites[0]?.gameVersion ?? '0.4.0';
   const header = [
     `# 《弈境：封神西游》V${ver} 全维度平衡性与 Archetype V2 体检报告`,
     '',

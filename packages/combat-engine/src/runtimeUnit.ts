@@ -15,12 +15,14 @@ export interface TimedShield {
 
 export interface TimedBuff {
   key: string;
+  sourceEffect?: string;
   value: number;
   expiresAt: number;
 }
 
 export interface DotEffect {
   sourceUid: string;
+  lastPulse: number;
   kind: 'burn' | 'poison';
   dps: number; // magic or true DPS
   isTrue: boolean;
@@ -266,14 +268,14 @@ export class CombatUnit {
     this.timedBuffs.push({ key, value, expiresAt: nowSec + durationSec });
   }
 
-  setOrRefreshTimedBuff(key: string, value: number, durationSec: number, nowSec: number): void {
+  setOrRefreshTimedBuff(key: string, value: number, durationSec: number, nowSec: number, sourceEffect?: string): void {
     const exp = nowSec + durationSec;
-    const existing = this.timedBuffs.find((b) => b.key === key && b.expiresAt > nowSec);
+    const existing = this.timedBuffs.find((b) => b.key === key && b.sourceEffect === sourceEffect && b.expiresAt > nowSec);
     if (existing) {
       existing.value = Math.max(existing.value, value);
       existing.expiresAt = Math.max(existing.expiresAt, exp);
     } else {
-      this.timedBuffs.push({ key, value, expiresAt: exp });
+      this.timedBuffs.push({ key, value, expiresAt: exp, sourceEffect });
     }
   }
 

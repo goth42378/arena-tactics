@@ -1,6 +1,6 @@
 {
-  "gameVersion": "0.3.2",
-  "rulesVersion": "s1-xiyou-v0.3.2",
+  "gameVersion": "0.4.0",
+  "rulesVersion": "s1-xiyou-v0.4.0",
   "seasonId": "s1_xiyou_fengshen",
   "seasonName": "东方神话赛季：封神西游",
   "playersCount": 8,
@@ -24,6 +24,7 @@
     "stage1BaseIncome": [2, 3, 4],
     "winBonus": 1,
     "shopRefreshCost": 2,
+    "firstRefreshDiscountByLevel": { "5": 1, "6": 1, "7": 1 },
     "buyXpCost": 4,
     "buyXpAmount": 4,
     "naturalXpPerRound": 2,
@@ -40,8 +41,8 @@
       "4": 10,
       "5": 16,
       "6": 24,
-      "7": 36,
-      "8": 52
+      "7": 56,
+      "8": 56
     }
   },
   "poolSizesByCost": {
@@ -55,22 +56,31 @@
   "shopOddsByLevel": {
     "3": { "1": 0.75, "2": 0.25, "3": 0.0, "4": 0.0, "5": 0.0 },
     "4": { "1": 0.55, "2": 0.30, "3": 0.15, "4": 0.0, "5": 0.0 },
-    "5": { "1": 0.40, "2": 0.35, "3": 0.22, "4": 0.03, "5": 0.0 },
-    "6": { "1": 0.25, "2": 0.35, "3": 0.32, "4": 0.08, "5": 0.0 },
-    "7": { "1": 0.15, "2": 0.25, "3": 0.39, "4": 0.20, "5": 0.01 },
-    "8": { "1": 0.10, "2": 0.18, "3": 0.32, "4": 0.36, "5": 0.04 },
+    "5": { "1": 0.46, "2": 0.35, "3": 0.17, "4": 0.02, "5": 0.0 },
+    "6": { "1": 0.24, "2": 0.41, "3": 0.29, "4": 0.06, "5": 0.0 },
+    "7": { "1": 0.13, "2": 0.24, "3": 0.41, "4": 0.21, "5": 0.01 },
+    "8": { "1": 0.10, "2": 0.21, "3": 0.38, "4": 0.28, "5": 0.03 },
     "9": { "1": 0.05, "2": 0.12, "3": 0.26, "4": 0.43, "5": 0.14 }
   },
   "combat": {
+    "threeStarByCost": {
+      "1": { "hp": 4.05, "ad": 3.15, "ap": 8 },
+      "2": { "hp": 3.90, "ad": 3.00, "ap": 3 },
+      "3": { "hp": 3.85, "ad": 2.95, "ap": 0 },
+      "4": { "hp": 3.85, "ad": 2.95, "ap": 0 },
+      "5": { "hp": 3.85, "ad": 2.95, "ap": 0 }
+    },
     "tickSec": 0.05,
     "baseDurationSec": 30,
+    "rampStartSec": 12,
+    "damageRampPerSec": 0.04,
     "overtimeMaxSec": 10,
     "overtimeDamageRampPerSec": 0.15,
     "overtimeHealReductionPerSec": 0.07,
     "stageBaseDamage": {
       "1": 0,
       "2": 2,
-      "3": 5,
+      "3": 6,
       "4": 8,
       "5": 11,
       "6": 15,
@@ -119,9 +129,9 @@
   "merchantRewards": [
     { "tier": 1, "costCargo": 4, "kind": "gold", "amount": 4, "label": "4 金币" },
     { "tier": 2, "costCargo": 8, "kind": "random_component", "amount": 1, "label": "随机灵材 ×1" },
-    { "tier": 3, "costCargo": 12, "kind": "choose_cost3_champ", "options": 4, "label": "三费仙魔四选一" },
-    { "tier": 4, "costCargo": 18, "kind": "choose_crafted_item", "options": 3, "label": "神兵法宝三选一" },
-    { "tier": 5, "costCargo": 26, "kind": "choose_cost5_champ", "options": 3, "label": "五费传说三选一" },
-    { "tier": 6, "costCargo": 36, "kind": "choose_high_augment", "options": 3, "label": "天命神通三选一" }
+    { "tier": 3, "costCargo": 12, "kind": "random_crafted", "label": "随机成装 ×1" },
+    { "tier": 4, "costCargo": 18, "kind": "crafted_gold", "label": "随机成装 + 8 金币" },
+    { "tier": 5, "costCargo": 26, "kind": "emblem_bundle", "label": "随机纹章、成装和拆卸器" },
+    { "tier": 6, "costCargo": 36, "kind": "legend_bundle", "label": "成装 + 15 金币 + 随机二星五费（库存不足降星补 10 金，无空位或无牌补 15 金）" }
   ]
 }

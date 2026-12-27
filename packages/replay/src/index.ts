@@ -1,4 +1,4 @@
-import type { AuctionResult, TargetingMode } from '@arena/shared';
+import { canonicalHash, type AuctionResult, type MatchMode, type TargetingMode } from '@arena/shared';
 import { SEASON1_RULES } from '@arena/content';
 import {
   CombatPairingRecord,
@@ -9,6 +9,7 @@ import {
 } from '@arena/game-core';
 
 export interface MatchReplayFile {
+  mode?: MatchMode;
   formatVersion: string;
   gameVersion: string;
   rulesVersion: string;
@@ -63,7 +64,8 @@ export interface ReplayVerificationResult {
 
 export function exportMatchReplay(engine: MatchEngine): MatchReplayFile {
   return {
-    formatVersion: '1.0',
+    formatVersion: '1.1',
+    mode: engine.mode,
     gameVersion: SEASON1_RULES.gameVersion,
     rulesVersion: SEASON1_RULES.rulesVersion,
     matchId: engine.matchId,
@@ -105,6 +107,7 @@ export function verifyAndReplayMatch(
   recordCombatEvents = false
 ): ReplayVerificationResult {
   const engine = new MatchEngine({
+    mode: replay.mode ?? 'casual',
     matchId: replay.matchId,
     seed: replay.seed,
     targetingMode: replay.targetingMode,
@@ -233,8 +236,19 @@ export function verifyAndReplayMatch(
     };
   }
 
+  // Rejected, skipped or duplicated inputs can leave all round hashes
+  // unchanged. Reproduce the entire input log including charged rejections.
+  const inputs = (entries: RecordedActionEntry[]) =>
+    entries.map(({ seq, roundIndex, roundKey, phase, playerId, action, rejected }) =>
+      [seq, roundIndex, roundKey, phase, playerId, action, Boolean(rejected)]);
+  if (canonicalHash(inputs(replay.actions)) !== canonicalHash(inputs(engine.actionLog))) {
+    return { ok: false, verifiedRounds: actualCount, mismatchRound: '操作日志不一致', versionMismatch, frames, finalEngine: engine };
+  }
+  if (canonicalHash(replay.finalStandings) !== canonicalHash(exportMatchReplay(engine).finalStandings)) {
+    return { ok: false, verifiedRounds: actualCount, mismatchRound: '最终排名不一致', versionMismatch, frames, finalEngine: engine };
+  }
   return {
-    ok: true,
+    ok: !versionMismatch && engine.isFinished(),
     verifiedRounds: actualCount,
     versionMismatch,
     frames,

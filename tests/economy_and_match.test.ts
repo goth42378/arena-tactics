@@ -289,6 +289,7 @@ describe('Test 8: Economy Rules, Ledger Integrity, Observation Firewall & Full 8
             match.applyAction(p.playerId, { type: 'CHOOSE_AUGMENT', augmentId: p.pendingAugmentChoices[0] });
           }
         }
+        match.resolveAugmentPhase();
       } else if (match.phase === 'auction') {
         for (const p of match.getAlivePlayers()) {
           const lot = rng.nextInt(0, 2);

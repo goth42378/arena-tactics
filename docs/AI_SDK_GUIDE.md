@@ -18,6 +18,10 @@ node --import tsx competitors/local.mjs 8 ../Alice/entry.mjs ../Bob/entry.mjs
 
 ## 固定决策接口
 
+V0.4 的观察增加 `mode`（`competitive` 或 `casual`）和 `planningActionsLeft`。竞技备战初始 48 步，休闲模式引擎不设真人上限并返回 `null`。Bot 以 `runner.actionsRemaining()` 为实际提交预算，含格式错误的提交。战斗期公平模式锁定所有席位。神通选择与拍卖单独执行，不消耗备战次数。选完神通后由主循环调用 `resolveAugmentPhase()`，随后正常备战。
+
+请使用 `obs.self.refreshCost` 判断刷新价格。5 至 7 人口当轮首次主动刷新为 1 金币，有仙市折扣时为 0，之后为 2。零价刷新也计入次数。外部四家各派一席并加入追星者、收藏家、征服者、远征者的实验可用 `--mode external --mixed true`，详见 [V0.4 验证](BALANCE_AUDIT_V040.md)。
+
 按 [ArenaBot](../packages/ai-sdk/src/types.ts) 实现。所有方法同步返回，stdout 留给协议，不要使用 console.log。选手随机流与游戏随机流分开。
 
 | 字段或方法 | v1 要求 |

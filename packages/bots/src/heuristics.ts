@@ -26,6 +26,8 @@ import {
 } from '@arena/ai-sdk';
 
 export interface BotStyleProfile {
+  /** Seek a small core at the best shop odds, then resume leveling. */
+  rerollFocus?: 'low' | 'mid';
   /** Target gold floor before rolling/leveling aggressively (typically 30..60). */
   interestFloor: number;
   /** Desired level by stage (index = stage 1..7). */
@@ -69,6 +71,7 @@ export function scoreBoard(
     const starMult = u.star === 1 ? 1.0 : u.star === 2 ? 2.15 : 4.2;
     const costPower = (0.85 + def.cost * 0.42) * (def.cost >= 4 ? 1 + profile.highCostBias * 0.25 : 1);
     let unitScore = 10 * starMult * costPower;
+    if (u.star === 3 && def.cost <= 3) unitScore += 9 + 8 * profile.lowCostThreeStarBias;
 
     // Permanent growth value
     if (u.growth && u.growth.bonusValue > 0) {
@@ -435,7 +438,7 @@ function itemRoleFitScore(itemId: string, unit: UnitInstance): number {
   const champ = CHAMPION_BY_ID[unit.championId];
   if (!it || !champ) return -1000;
 
-  let score = unit.star * 4 + champ.cost * 2.2;
+  let score = unit.star * 4 + champ.cost * 2.2 + (unit.star === 3 ? 7 : 0);
   if (it.grantsTrait) {
     if (champ.faction === it.grantsTrait || champ.classes.includes(it.grantsTrait as any)) return -1000;
     if (unit.items.includes(itemId)) return -1000;
@@ -601,6 +604,10 @@ export function pickAugmentByProfile(obs: PlayerObservation, profile: BotStylePr
 
   let bestId = choices[0];
   let bestScore = -Infinity;
+  const active = Object.entries(obs.self.activeTraits).filter(([id, n]) => getActiveBreakpoint(id as TraitId, n)).length;
+  const magicUsers = obs.self.board.filter((u) => CHAMPION_BY_ID[u.championId].role === 'caster' ||
+    CHAMPION_BY_ID[u.championId].role === 'support').length;
+  const lowStars = [...obs.self.board, ...obs.self.bench].filter((u) => u.star >= 2 && CHAMPION_BY_ID[u.championId].cost <= 3);
   for (const id of choices) {
     const aug = AUGMENT_BY_ID[id];
     if (!aug) continue;
@@ -610,7 +617,13 @@ export function pickAugmentByProfile(obs: PlayerObservation, profile: BotStylePr
       sc += cur >= 2 ? 22 * profile.traitWeight : 4;
     }
     if (aug.id === 'aug_auction_patron' && profile.auctionAggression >= 1.1) sc += 25;
-    if (aug.id === 'aug_low_cost_miracle' && profile.lowCostThreeStarBias >= 0.7) sc += 26;
+    if (aug.id === 'aug_low_cost_miracle' && (profile.rerollFocus || lowStars.some((u) => u.star === 3))) sc += 28;
+    if (aug.id === 'aug_clearance_sale' && profile.rerollFocus && obs.stage < 4) sc += 16;
+    if (aug.id === 'aug_united_banners') sc += Math.min(26, active * 5);
+    if (aug.id === 'aug_arcane_surge') sc += 8 + Math.min(12, magicUsers * 4);
+    if (aug.id === 'aug_iron_phalanx' || aug.id === 'aug_keen_focus') sc += 14;
+    if (aug.id === 'aug_titan_vitality') sc += 13;
+    if (aug.id === 'aug_long_termism' && !profile.rerollFocus && obs.stage === 2) sc += 18;
     if ((aug.id === 'aug_compound_interest' || aug.id === 'aug_golden_ledger') && profile.interestFloor >= 50) sc += 20;
     if ((aug.id === 'aug_expedition_supply' || aug.id === 'aug_rapid_mobilize') && profile.highCostBias >= 0.7) sc += 18;
     if (aug.id === 'aug_last_stand' && obs.self.hp <= 60) sc += 16;
@@ -677,6 +690,16 @@ export function computeAuctionBidByProfile(
     const maxRivalBudget = rivalBudgets.length > 0 ? Math.max(...rivalBudgets) : 10;
     const competitiveTarget = Math.min(rawBid + 2, Math.max(chosenLot.reservePrice + 1, Math.floor(maxRivalBudget * 0.28) + voucher));
     rawBid = Math.max(rawBid, competitiveTarget);
+    // Reserve cash for the next level. A spare unit or an emblem for an
+    // inactive trait is not worth losing multiple rounds of interest.
+    const affordable = Math.max(0, obs.self.gold - (obs.stage <= 3 ? 30 : 15)) + voucher;
+    if (chosenLot.kind === 'champion' && !wouldStarUp(obs, chosenLot.refId).upgrades) {
+      rawBid = Math.min(rawBid, chosenLot.reservePrice + voucher + 1);
+    }
+    if (obs.self.hp > 40) {
+      if (affordable < chosenLot.reservePrice) return { lotIndex: null, amount: 0 };
+      rawBid = Math.min(rawBid, affordable);
+    }
   } else if (profile.interestFloor >= 50 && obs.self.hp > 50) {
     const surplus = Math.max(0, obs.self.gold - 40) + voucher;
     rawBid = Math.min(rawBid, Math.max(chosenLot.reservePrice + 1, surplus));
@@ -689,6 +712,37 @@ export function computeAuctionBidByProfile(
   const finalBid = Math.min(totalBudget, Math.max(chosenLot.reservePrice, rawBid));
   if (finalBid < chosenLot.reservePrice) return { lotIndex: null, amount: 0 };
   return { lotIndex: bestLotIndex, amount: finalBid };
+}
+
+/** Infer a shortlist using only the public boards and bench previews. Never
+ * inspect reserved cards in other shops. A contested pair is cheap to abandon,
+ * whereas seven copies justify finishing even with several rivals. */
+export function pickRerollTargets(obs: PlayerObservation, focus: 'low' | 'mid') {
+  const { self } = obs;
+  const own = [...self.board, ...self.bench];
+  const copies = (star: number) => star === 3 ? 9 : star === 2 ? 3 : 1;
+  const candidates = [];
+  for (const id of new Set(own.map((u) => u.championId))) {
+    const def = CHAMPION_BY_ID[id];
+    if (!def || (focus === 'low' ? def.cost > 2 : def.cost !== 3)) continue;
+    const units = own.filter((u) => u.championId === id);
+    const count = units.reduce((n, u) => n + copies(u.star), 0);
+    if (count >= 9 || count < (focus === 'low' ? 2 : 3)) continue;
+    let taken = 0;
+    for (const opp of obs.opponents) {
+      if (!opp.alive) continue;
+      for (const u of [...opp.board, ...opp.benchPreview]) {
+        if (u.championId === id) taken += copies(u.star);
+      }
+    }
+    if (SEASON1_RULES.poolSizesByCost[def.cost] - taken < 9 || (count < 5 && taken >= 9)) continue;
+    if (self.level > def.cost + 4 && count < 6) continue;
+    const carry = def.role !== 'support' && def.role !== 'tank';
+    const items = units.reduce((n, u) => n + u.items.length, 0);
+    const score = count * 10 + items * 5 + (carry ? 9 : 0) - taken * 1.5;
+    candidates.push({ id, count, cost: def.cost, score, carry });
+  }
+  return candidates.sort((a, b) => b.score - a.score).slice(0, focus === 'low' ? 3 : 2);
 }
 
 /**
@@ -705,18 +759,32 @@ export function runProfiledBotPlanning(runner: BotActionRunner, profile: BotStyl
 
   const hpEmergency = obs.self.hp <= 38 || (obs.stage >= 5 && obs.self.hp <= 52);
   const upcomingAuction = obs.stage >= 2 && obs.stage <= 6 && obs.roundInStage === 3;
+  const focus = profile.rerollFocus;
+  const finishedCore = [...obs.self.board, ...obs.self.bench].some((u) => {
+    const d = CHAMPION_BY_ID[u.championId];
+    return u.star === 3 && d && d.cost <= 3 && d.role !== 'support' && d.role !== 'tank';
+  });
+  const targets = focus && !finishedCore && obs.stage <= 5 ? pickRerollTargets(obs, focus) : [];
+  const core = targets.find((t) => t.carry) ?? targets[0];
+  const chasing = Boolean(core && (obs.stage <= 3 || core.count >= (obs.stage === 4 ? 4 : 7)));
+  const chaseIds = new Set(targets.map((t) => t.id));
 
-  const lateSoftCap =
-    obs.stage >= 5
-      ? Math.min(profile.interestFloor, 20)
-      : obs.stage === 4 && obs.self.hp <= 60
-        ? Math.min(profile.interestFloor, 30)
-        : profile.interestFloor;
+  const lateSoftCap = obs.stage >= 5
+    ? Math.min(profile.interestFloor, 20)
+    : obs.stage === 4
+      ? Math.min(profile.interestFloor, obs.self.hp <= 60 ? 25 : 35)
+      : profile.interestFloor;
+  // Build interest before committing to a roll window. Preserve distinct tempo
+  // and auction preferences rather than spending every coin above a fixed cap.
+  const savingFloor = obs.stage <= 3 && !chasing && profile.interestFloor >= 30
+    ? Math.max(40, lateSoftCap) : lateSoftCap;
   const effectiveFloor = hpEmergency
     ? 0
-    : upcomingAuction && profile.saveForAuction
-      ? Math.max(lateSoftCap, 22)
-      : Math.min(lateSoftCap, obs.self.maxInterest * 10);
+    : chasing && core.count >= 7
+      ? 12
+      : upcomingAuction && profile.saveForAuction
+        ? Math.max(savingFloor, 22)
+        : Math.min(savingFloor, obs.self.maxInterest * 10);
 
   // Track champions bought this round so we never buy and immediately dump the same card
   const boughtThisRound = new Set<string>();
@@ -731,7 +799,23 @@ export function runProfiledBotPlanning(runner: BotActionRunner, profile: BotStyl
         .filter((s) => !s.purchased && s.championId && !skippedSlots.has(s.slotIndex) && s.cost <= obs.self.gold)
         .map((s) => {
           const starInfo = wouldStarUp(obs, s.championId, 1);
-          const score = scoreShopCandidate(s.championId, obs, profile);
+          let score = scoreShopCandidate(s.championId, obs, profile);
+          const isTarget = chasing && chaseIds.has(s.championId);
+          // A fourth copy doesn't activate another trait. Only fund a second
+          // set if this is a live reroll target or a nearly completed three-star.
+          if (!isTarget && starInfo.owned2StarInScope > 0 && !starInfo.upgrades && starInfo.owned2StarInScope < 2) {
+            const emerging = focus && !finishedCore && (focus === 'low' ? s.cost <= 2 : s.cost === 3) &&
+              obs.stage <= 3 && obs.self.level <= s.cost + 4;
+            if (!emerging) score = -100;
+          }
+          if (!isTarget && obs.self.board.length >= obs.self.level && starInfo.owned1StarInScope === 0 &&
+              obs.stage >= 3 && s.cost < Math.min(4, obs.self.level - 3) && !starInfo.upgrades) {
+            score -= 24;
+          }
+          if (chasing && score >= 0) {
+            if (chaseIds.has(s.championId)) score += s.championId === core.id ? 95 : 54;
+            else if (!starInfo.upgrades && obs.self.board.length >= obs.self.level) score -= 40;
+          }
           return { slot: s, score, starInfo };
         })
         .sort((a, b) => {
@@ -749,11 +833,15 @@ export function runProfiledBotPlanning(runner: BotActionRunner, profile: BotStyl
         continue;
       }
 
-      // Respect interest floor for non-upgrade speculative buys when board is already at cap
+      // Allow a cheap on-board pair to break the floor early. Do not lock a
+      // hoarding player out of natural upgrades until the economy is capped.
+      const earlyPair = obs.stage <= 2 && best.slot.cost <= 2 &&
+        best.starInfo.owned1StarInScope === 1 && obs.self.board.some((u) => u.championId === best.slot.championId);
       if (
         !isInstantUpgrade &&
+        !earlyPair &&
         !hpEmergency &&
-        obs.self.gold - best.slot.cost < effectiveFloor &&
+        obs.self.gold - best.slot.cost < effectiveFloor - (chasing && chaseIds.has(best.slot.championId) ? 6 : 0) &&
         obs.self.board.length >= obs.self.level
       ) {
         skippedSlots.add(best.slot.slotIndex);
@@ -796,7 +884,12 @@ export function runProfiledBotPlanning(runner: BotActionRunner, profile: BotStyl
 
   // 2. Leveling curve decision
   obs = runner.getObservation();
-  const targetLevel = profile.levelTargets[Math.min(7, obs.stage)] ?? 8;
+  const normalTarget = profile.levelTargets[Math.min(7, obs.stage)] ?? 8;
+  const targetLevel = chasing
+    ? (obs.stage >= 3 ? core.cost + 4 : Math.min(normalTarget, core.cost + 4))
+    : focus === 'low' && obs.stage >= 3
+      ? Math.max(normalTarget, Math.min(9, obs.stage + (finishedCore ? 4 : 3)))
+      : normalTarget;
   let xpLoops = 0;
   while (
     obs.self.level < targetLevel &&
@@ -804,10 +897,12 @@ export function runProfiledBotPlanning(runner: BotActionRunner, profile: BotStyl
     runner.actionsRemaining() > 12 &&
     canBuyXp(obs).ok
   ) {
-    const canSpend =
-      hpEmergency ||
-      obs.self.gold - 4 >= effectiveFloor ||
-      (obs.self.xpToNext > 0 && obs.self.xpToNext - obs.self.xp <= 4 && obs.self.gold >= 4 && profile.rollAggression < 0.8);
+    const levelCost = Math.ceil((obs.self.xpToNext - obs.self.xp) / 4) * 4;
+    // Never go broke for a partial level while in lethal range.
+    const canSpend = hpEmergency
+      ? obs.self.gold >= levelCost
+      : obs.self.gold - 4 >= effectiveFloor ||
+        (obs.stage >= 3 && obs.self.gold >= levelCost + Math.max(10, effectiveFloor - 15) && !chasing);
     if (!canSpend) break;
     const res = runner.act({ type: 'BUY_XP' });
     if (!res.ok) break;
@@ -817,19 +912,24 @@ export function runProfiledBotPlanning(runner: BotActionRunner, profile: BotStyl
 
   // 3. Rolling decision (reserves >=12 actions for board swaps, positioning & item slams!)
   obs = runner.getObservation();
+  const discountRoll = obs.self.refreshCost < SEASON1_RULES.economy.shopRefreshCost &&
+    (obs.self.refreshCost === 0 || chasing || (obs.self.level >= 6 && obs.self.lossStreak >= 2));
   const shouldRollNow =
-    hpEmergency ||
-    (obs.self.gold > effectiveFloor + 2 &&
-      (obs.self.level >= targetLevel || (profile.lowCostThreeStarBias >= 0.7 && obs.self.level >= 5 && obs.self.level <= 6)));
+    hpEmergency || discountRoll ||
+    (obs.self.gold > effectiveFloor + 2 && obs.self.level >= targetLevel &&
+      (obs.self.level >= 8 || (chasing && obs.self.level >= core.cost + 4) ||
+       (!focus && obs.stage >= 3 && (profile.interestFloor < 30 || obs.self.lossStreak >= 3 || obs.stage >= 4))));
 
-  const maxRolls = hpEmergency ? 8 : Math.max(1, Math.round(6 * profile.rollAggression));
+  const maxRolls = hpEmergency || (chasing && core.count >= 7) ? 8 : Math.max(1, Math.round(6 * profile.rollAggression));
   let rolls = 0;
   while (shouldRollNow && rolls < maxRolls && runner.actionsRemaining() > 14) {
     obs = runner.getObservation();
+    if (chasing && [...obs.self.board, ...obs.self.bench].some((u) => u.championId === core.id && u.star === 3)) break;
     if (!canRefreshShop(obs).ok) break;
     const cost = obs.self.refreshCost;
-    if (!hpEmergency && obs.self.gold - cost < effectiveFloor) break;
-    if (upcomingAuction && profile.saveForAuction && obs.self.gold - cost < 20) break;
+    if (cost > 0 && !hpEmergency && obs.self.gold - cost < effectiveFloor) break;
+    if (cost > 0 && !hpEmergency && upcomingAuction && profile.saveForAuction && obs.self.gold - cost < 20) break;
+    if (discountRoll && rolls > 0 && !hpEmergency && !chasing && obs.self.level < 8) break;
 
     const r = runner.act({ type: 'REFRESH_SHOP' });
     if (!r.ok) break;
@@ -848,6 +948,26 @@ export function runProfiledBotPlanning(runner: BotActionRunner, profile: BotStyl
 
   // 5. Optimize board lineup & tactical hex positioning (uses legal SWAP_UNITS when full!)
   selectOptimalBoardAndPositions(runner, profile);
+
+  // Retire obsolete bench holders before equipping: this unlocks their items,
+  // clears dead pairs, and leaves the shop room for the next upgrade window.
+  obs = runner.getObservation();
+  if (obs.stage >= 3 && obs.self.board.length === obs.self.level) {
+    const bench = [...obs.self.bench];
+    for (const u of bench) {
+      if (runner.actionsRemaining() <= 6) break;
+      if (u.star === 3 || boughtThisRound.has(u.championId) || (chasing && chaseIds.has(u.championId))) continue;
+      const cost = CHAMPION_BY_ID[u.championId].cost;
+      const stillFielded = obs.self.board.some((b) => b.championId === u.championId);
+      const paired = bench.some((b) => b.instanceId !== u.instanceId && b.championId === u.championId);
+      const obsolete = cost <= obs.self.level - 5 && !stillFielded;
+      const spare = !stillFielded && !paired && u.star === 1 && cost <= 3 && obs.self.bench.length >= 5;
+      if ((obsolete || spare || (u.items.length > 0 && !stillFielded)) && canSellUnit(obs, u.instanceId).ok) {
+        runner.act({ type: 'SELL_UNIT', instanceId: u.instanceId });
+        obs = runner.getObservation();
+      }
+    }
+  }
 
   // 6. Equip / combine items intelligently
   equipItemsSmart(runner, profile);

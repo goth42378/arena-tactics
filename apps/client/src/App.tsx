@@ -12,7 +12,7 @@ import { SandboxView } from './views/SandboxView';
 
 function readInitialRoute(): AppRoute {
   const mode = new URLSearchParams(window.location.search).get('mode');
-  if (mode === 'solo' || mode === 'arena' || mode === 'sandbox' || mode === 'replay') {
+  if (mode === 'solo' || mode === 'competitive' || mode === 'arena' || mode === 'sandbox' || mode === 'replay') {
     return mode;
   }
   return 'menu';
@@ -66,8 +66,9 @@ export const App: React.FC = () => {
           onOpenSettings={() => setShowSettings(true)}
         />
       )}
-      {route === 'solo' && (
+      {(route === 'solo' || route === 'competitive') && (
         <GameView
+          mode={route === 'competitive' ? 'competitive' : 'casual'}
           settings={settings}
           onUpdateSettings={updateSettings}
           onOpenSettings={() => setShowSettings(true)}

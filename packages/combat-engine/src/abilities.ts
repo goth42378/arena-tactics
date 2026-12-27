@@ -20,7 +20,7 @@ export interface CombatHost {
   ): number;
   healUnit(source: CombatUnit, target: CombatUnit, amount: number, label?: string): number;
   shieldUnit(source: CombatUnit, target: CombatUnit, amount: number, durationSec: number, label?: string): number;
-  applyStun(source: CombatUnit, target: CombatUnit, durationSec: number): void;
+  applyStun(source: CombatUnit, target: CombatUnit, durationSec: number): boolean;
   applySilence(source: CombatUnit, target: CombatUnit, durationSec: number): void;
   applyGrievous(source: CombatUnit, target: CombatUnit, pct: number, durationSec: number): void;
   applyWeaken(source: CombatUnit, target: CombatUnit, pct: number, durationSec: number): void;
@@ -165,8 +165,8 @@ export function executeChampionAbility(unit: CombatUnit, primaryTarget: CombatUn
     case 'zhanwang_banner': {
       for (const a of allies) {
         if (hexDistance(unit.pos, a.pos) <= 2) {
-          a.addTimedBuff('as_pct', v2, 5, now);
-          a.addTimedBuff('ad_pct', 0.2, 5, now);
+          a.setOrRefreshTimedBuff('as_pct', v2, 5, now, unit.championId);
+          a.setOrRefreshTimedBuff('ad_pct', 0.2, 5, now, unit.championId);
         }
       }
       const missingBonus = 1 + (1 - unit.hp / Math.max(1, unit.maxHp)) * 0.5;
@@ -388,9 +388,10 @@ export function executeChampionAbility(unit: CombatUnit, primaryTarget: CombatUn
     case 'tongquan_punch': {
       if (!target) break;
       host.dealDamage(unit, target, (v1 + ad * 1.0) * castBoost, 'physical', { isAbility: true, label: '宣花重锤' });
-      host.applyStun(unit, target, v2);
-      const kb = host.grid.findKnockbackHex(unit.pos, target.pos);
-      if (kb && target.alive) host.repositionUnit(target, kb, '击退');
+      if (host.applyStun(unit, target, v2)) {
+        const kb = host.grid.findKnockbackHex(unit.pos, target.pos);
+        if (kb) host.repositionUnit(target, kb, '击退');
+      }
       break;
     }
     case 'cihe_pull': {
@@ -416,7 +417,7 @@ export function executeChampionAbility(unit: CombatUnit, primaryTarget: CombatUn
       const construct = allies.find((a) => Boolean(a.constructType));
       const buffTarget = construct ?? [...allies].sort((a, b) => b.getEffectiveAd(now) - a.getEffectiveAd(now))[0] ?? unit;
       host.shieldUnit(unit, buffTarget, v2 * apMult * castBoost, 4, '鬼斧超载');
-      buffTarget.addTimedBuff('as_pct', 0.40, 4, now);
+      buffTarget.setOrRefreshTimedBuff('as_pct', 0.40, 4, now, unit.championId);
       for (const e of enemies) {
         if (hexDistance(buffTarget.pos, e.pos) <= 2) {
           host.dealDamage(unit, e, v1 * apMult * castBoost, 'magic', { isAbility: true, label: '机关雷震' });
@@ -441,7 +442,10 @@ export function executeChampionAbility(unit: CombatUnit, primaryTarget: CombatUn
         const slot = host.grid.findNearestFreeHex(threat.pos, 1, unit.uid);
         if (slot) host.repositionUnit(unit, slot, '神犬护主');
         host.dealDamage(unit, threat, (v1 + ad * 0.9) * castBoost, 'physical', { isAbility: true, label: '哮天扑咬' });
-        host.applyStun(unit, threat, 1.0);
+        if (host.applyStun(unit, threat, 1.0)) {
+          const kb = host.grid.findKnockbackHex(unit.pos, threat.pos);
+          if (kb) host.repositionUnit(threat, kb, '神犬击退');
+        }
       }
       host.shieldUnit(unit, unit, v2 * apMult, 4, '哮天护盾');
       break;
@@ -553,8 +557,8 @@ export function executeChampionAbility(unit: CombatUnit, primaryTarget: CombatUn
       for (const a of allies) {
         if (hexDistance(unit.pos, a.pos) <= 2 || hexDistance(center.pos, a.pos) <= 2) {
           host.healUnit(unit, a, v2 * apMult * castBoost, '九转金丹');
-          a.addTimedBuff('as_pct', 0.25, 4, now);
-          a.addTimedBuff('ad_pct', 0.20, 4, now);
+          a.setOrRefreshTimedBuff('as_pct', 0.25, 4, now, unit.championId);
+          a.setOrRefreshTimedBuff('ad_pct', 0.20, 4, now, unit.championId);
         }
       }
       for (const e of enemies) {
@@ -607,7 +611,7 @@ function executeConstructAbility(unit: CombatUnit, target: CombatUnit | null, ho
       if (hexDistance(unit.pos, a.pos) <= radius) {
         host.shieldUnit(unit, a, 140 * tier, 4, '能量护盾');
         a.mana = Math.min(a.maxMana, a.mana + 12 * tier);
-        if (tier >= 2) a.addTimedBuff('as_pct', 0.18 * tier, 4, host.nowSec);
+        if (tier >= 2) a.setOrRefreshTimedBuff('as_pct', 0.18 * tier, 4, host.nowSec, 'construct');
       }
     }
   }

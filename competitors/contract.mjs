@@ -14,7 +14,7 @@ const common=p=>({
 export function viewV1(o){
   const p=o.self, pick=p.pendingMerchantPick, last=o.lastAuctionResult
   return {
-    ...fields(o,'gameVersion rulesVersion matchId stage roundInStage roundKey roundIndex phase roundType'),
+    ...fields(o,'gameVersion rulesVersion matchId stage roundInStage roundKey roundIndex phase roundType mode planningActionsLeft'),
     self:{
       ...common(p),...fields(p,'xp xpToNext shopLocked expectedInterest maxInterest refreshCost roundsWithoutRoll'),
       bench:p.bench.map(unit),itemsInventory:[...p.itemsInventory],

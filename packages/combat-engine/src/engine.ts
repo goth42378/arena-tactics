@@ -21,6 +21,8 @@ import {
   getActiveBreakpoint,
   getStageBaseDamage,
   getUnitStarDamage,
+  starStats,
+  combatDamageMultiplier,
 } from '@arena/content';
 import { CombatHost, executeChampionAbility } from './abilities';
 import { HexGrid, hexDistance, ownToArena } from './hexGrid';
@@ -54,9 +56,6 @@ interface TeamCombatState {
   lastPriestTick: number;
   lastFieldMedicTick: number;
 }
-
-const STAR_HP_MULT: Record<1 | 2 | 3, number> = { 1: 1.0, 2: 1.8, 3: 3.85 };
-const STAR_AD_MULT: Record<1 | 2 | 3, number> = { 1: 1.0, 2: 1.55, 3: 2.95 };
 
 export function computeBoardTraits(units: readonly UnitInstance[]): Record<string, number> {
   const seenChamps = new Set<string>();
@@ -180,15 +179,16 @@ export function simulateCombat(
       const rawPos = ownToArena(inst.row, inst.col, team);
       const pos = grid.findNearestFreeHex(rawPos, 4) ?? rawPos;
 
-      let maxHp = def.stats.hp * STAR_HP_MULT[inst.star];
-      let ad = def.stats.ad * STAR_AD_MULT[inst.star];
+      const scaling = starStats(def.cost, inst.star);
+      let maxHp = def.stats.hp * scaling.hp;
+      let ad = def.stats.ad * scaling.ad;
       let as = def.stats.as;
       let armor = def.stats.armor;
       let mr = def.stats.mr;
       let startMana = def.stats.startMana;
       let critChance = def.stats.critChance;
       let critMult = def.stats.critMult;
-      let ap = 0;
+      let ap = scaling.ap;
       let bonusAs = 0;
       let omnivamp = 0;
       let dmgAmp = 0;
@@ -354,7 +354,7 @@ export function simulateCombat(
 
       // Start-of-combat item & augment effects
       if (u.hasItem('aegis_prism')) {
-        const sh = u.addShield(280, 6, 0, 'aegis_prism');
+        const sh = u.addShield(280 * (1 + u.healShieldAmp), 6, 0, 'aegis_prism');
         u.shieldingDone += sh;
         u.ap += 20;
       }
@@ -370,7 +370,7 @@ export function simulateCombat(
         u.addTimedBuff('as_pct', 0.15, 8, 0);
       }
       if (ts.augments.has('aug_aegis_blessing')) {
-        const sh = u.addShield(220 + Math.round(u.maxHp * 0.08), 7, 0, 'aug_aegis');
+        const sh = u.addShield((220 + Math.round(u.maxHp * 0.08)) * (1 + u.healShieldAmp), 7, 0, 'aug_aegis');
         u.shieldingDone += sh;
       }
 
@@ -479,9 +479,6 @@ export function simulateCombat(
       teamStates[t].preyUid = pickNightPactPrey(t);
     }
   }
-
-  const getOvertimeDamageMult = () =>
-    nowSec <= rules.baseDurationSec ? 1.0 : 1.0 + (nowSec - rules.baseDurationSec) * rules.overtimeDamageRampPerSec;
 
   const getOvertimeHealMult = () =>
     nowSec <= rules.baseDurationSec ? 1.0 : Math.max(0.15, 1.0 - (nowSec - rules.baseDurationSec) * rules.overtimeHealReductionPerSec);
@@ -690,7 +687,7 @@ export function simulateCombat(
         critScale = 1 + Math.max(0.1, extraCrit);
       }
 
-      const preMit = Math.max(1, rawAmount * amp * critScale * getOvertimeDamageMult());
+      const preMit = Math.max(1, rawAmount * amp * critScale * combatDamageMultiplier(nowSec));
 
       // Armor / MR mitigation
       const attackersOnTarget = countAttackersOn(target.uid);
@@ -884,16 +881,16 @@ export function simulateCombat(
     },
 
     applyStun(source, target, durationSec) {
-      if (!target.alive || target.reviving) return;
+      if (!target.alive || target.reviving) return false;
       // Dedicated melee item: windstep_sash cleanses first CC + 4s immune
       if (target.hasItem('windstep_sash') && !target.triggeredFlags.has('windstep_sash')) {
         target.triggeredFlags.add('windstep_sash');
         target.ccImmuneUntil = Math.max(target.ccImmuneUntil, nowSec + 4);
         target.addTimedBuff('as_pct', 0.20, 4, nowSec);
         pushEvent({ kind: 'item_proc', actorUid: target.uid, label: '疾风解控!' });
-        return;
+        return false;
       }
-      if (target.ccImmuneUntil > nowSec) return;
+      if (target.ccImmuneUntil > nowSec) return false;
       const warlockBp = source.hasTrait('warlock') ? getActiveBreakpoint('warlock', teamStates[source.team].traits.warlock ?? 0) : null;
       const durAmp = 1 + (warlockBp?.params.debuffDurAmp ?? 0);
       const defCrim = target.hasTrait('crimson_empire') ? getActiveBreakpoint('crimson_empire', teamStates[target.team].traits.crimson_empire ?? 0) : null;
@@ -906,6 +903,7 @@ export function simulateCombat(
       source.ccDurationSec += effDur;
       grid.releaseAttackSlotForUnit(target.uid);
       pushEvent({ kind: 'status', actorUid: source.uid, targetUid: target.uid, label: `眩晕${effDur.toFixed(1)}s` });
+      return true;
     },
 
     applySilence(source, target, durationSec) {
@@ -976,6 +974,7 @@ export function simulateCombat(
       }
       target.dots.push({
         sourceUid: source.uid,
+        lastPulse: nowSec,
         kind,
         dps,
         isTrue,
@@ -1276,17 +1275,21 @@ export function simulateCombat(
     const tickOrder = rng.shuffle(units.filter((u) => u.alive && !u.reviving));
     for (const u of tickOrder) {
       if (!u.alive) continue;
-      u.pruneExpired(nowSec);
-
-      // DoTs (every 0.5s pulse for clean numbers)
-      if (tick % 10 === 0 && u.dots.length > 0) {
+      // Pulse relative to application. A refresh extends the deadline without
+      // resetting the next pulse. Pay any fractional tail before pruning.
+      if (u.dots.length > 0) {
         for (const dot of [...u.dots]) {
-          if (!u.alive) break;
+          if (!u.alive || u.reviving) break;
+          const due = Math.min(dot.lastPulse + 0.5, dot.expiresAt);
+          if (nowSec + 1e-8 < due || due <= dot.lastPulse) continue;
+          const damage = dot.dps * (due - dot.lastPulse);
+          dot.lastPulse = due;
           const src = units.find((x) => x.uid === dot.sourceUid) ?? u;
-          host.dealDamage(src, u, dot.dps * 0.5, dot.isTrue ? 'true' : 'magic', { isAbility: true, canCrit: false, triggerDepth: 1, label: dot.kind === 'burn' ? '灼烧' : '毒素' });
+          host.dealDamage(src, u, damage, dot.isTrue ? 'true' : 'magic', { isAbility: true, canCrit: false, triggerDepth: 1, label: dot.kind === 'burn' ? '灼烧' : '毒素' });
         }
       }
-      if (!u.alive) continue;
+      u.pruneExpired(nowSec);
+      if (!u.alive || u.reviving) continue;
 
       // Item periodic pulses
       if (tick % 40 === 0) {
@@ -1326,7 +1329,8 @@ export function simulateCombat(
     // 4. Unit Action Step (Targeting, Casting, Attacking, Moving)
     for (const u of tickOrder) {
       if (!u.alive || u.reviving) continue;
-      if (u.attackCooldown > 0) u.attackCooldown = Math.max(0, u.attackCooldown - dt);
+      // Carry the sub-tick remainder only for uninterrupted basic attacks.
+      u.attackCooldown = u.attackCooldown > 0 ? u.attackCooldown - dt : 0;
       if (u.moveCooldown > 0) u.moveCooldown = Math.max(0, u.moveCooldown - dt);
 
       if (!u.canAct(nowSec)) {
@@ -1338,7 +1342,8 @@ export function simulateCombat(
       if (u.attackWindupRemaining > 0) {
         u.attackWindupRemaining -= dt;
         u.activeAttackTimeSec += dt;
-        if (u.attackWindupRemaining <= 0) {
+        if (u.attackWindupRemaining <= 1e-8) {
+          u.attackWindupRemaining = 0;
           const tgt = units.find((e) => e.uid === u.pendingAttackTargetUid && e.alive && !e.reviving);
           u.pendingAttackTargetUid = null;
           if (tgt && hexDistance(u.pos, tgt.pos) <= u.range + 1) {
@@ -1371,13 +1376,14 @@ export function simulateCombat(
       if (decision.inRange) {
         u.pathBlockedStreakSec = 0;
         u.activeAttackTimeSec += dt;
-        if (u.attackCooldown <= 0 && u.disarmUntil <= nowSec) {
+        if (u.attackCooldown <= 1e-8 && u.disarmUntil <= nowSec) {
           const effAs = u.getEffectiveAs(nowSec);
           const period = 1 / effAs;
           const windup = Math.min(0.22, period * 0.25);
           u.attackWindupRemaining = windup;
           u.pendingAttackTargetUid = decision.target.uid;
-          u.attackCooldown = Math.max(0.15, period - windup);
+          // The windup is already inside the start-to-start period.
+          u.attackCooldown += period;
         }
       } else if (decision.nextStep && !decision.blocked) {
         u.pathBlockedStreakSec = 0;

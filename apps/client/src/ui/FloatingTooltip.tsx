@@ -7,6 +7,7 @@ import {
   combineComponents,
   getActiveBreakpoint,
   getSellValue,
+  starStats,
   isComponent,
 } from '@arena/content';
 import { COST_COLORS } from '../state/settings';
@@ -38,15 +39,13 @@ export type HoverPayload =
   | { kind: 'item'; itemId: string; hideEquipHint?: boolean; x: number; y: number }
   | { kind: 'trait'; traitId: TraitId; count: number; x: number; y: number };
 
-const STAR_HP_MULT: Record<1 | 2 | 3, number> = { 1: 1.0, 2: 1.8, 3: 3.65 };
-const STAR_AD_MULT: Record<1 | 2 | 3, number> = { 1: 1.0, 2: 1.55, 3: 2.75 };
-
 export function computeDisplayUnitStats(unit: UnitInstance) {
   const def = CHAMPION_BY_ID[unit.championId];
   if (!def) return null;
-  let hp = Math.round(def.stats.hp * STAR_HP_MULT[unit.star]);
-  let ad = Math.round(def.stats.ad * STAR_AD_MULT[unit.star]);
-  let ap = 100;
+  const scaling = starStats(def.cost, unit.star);
+  let hp = Math.round(def.stats.hp * scaling.hp);
+  let ad = Math.round(def.stats.ad * scaling.ad);
+  let ap = 100 + scaling.ap;
   let as = def.stats.as;
   let armor = def.stats.armor;
   let mr = def.stats.mr;

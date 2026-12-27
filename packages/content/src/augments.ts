@@ -11,7 +11,7 @@ export const AUGMENTS: AugmentDefinition[] = [
   { id: 'aug_compound_interest', name: '聚宝生息', tier: 2, category: 'economy', description: '利息上限由5金币提高至7金币，立即获得4金币。', params: { maxInterestBonus: 2, immediateGold: 4 } },
   { id: 'aug_long_termism', name: '静心悟道', tier: 2, category: 'economy', description: '每连续2个回合未主动刷新商店，额外获得4点经验值。', params: { noRollInterval: 2, bonusXp: 4 } },
   { id: 'aug_venture_capital', name: '天庭借贷', tier: 2, category: 'economy', description: '立即获得18金币，但接下来的4个常规经济回合基础收入减少2金币。', params: { immediateGold: 18, penaltyRounds: 4, incomePenalty: 2 } },
-  { id: 'aug_clearance_sale', name: '仙市折扣', tier: 1, category: 'economy', description: '每回合首次主动刷新商店仅需1金币(原价2金币)。', params: { firstRollDiscount: 1 } },
+  { id: 'aug_clearance_sale', name: '仙市折扣', tier: 1, category: 'economy', description: '每回合首次主动刷新再省1金币，与5至7人口首刷优惠叠加，可免费刷新一次。', params: { firstRollDiscount: 1 } },
   { id: 'aug_royal_treasury', name: '龙宫宝库', tier: 1, category: 'economy', description: '立即获得10金币与1件随机灵材散件。', params: { immediateGold: 10, randomComponents: 1 } },
   { id: 'aug_expedition_supply', name: '西行盘缠', tier: 2, category: 'economy', description: '立即获得10点经验值与4金币。', params: { immediateXp: 10, immediateGold: 4 } },
   { id: 'aug_auction_patron', name: '仙宝阁贵宾', tier: 2, category: 'economy', description: '在公共拍卖中每次成功拍下法宝，返还2金币(最低实付1金币)；立即+5金币。', params: { auctionRebate: 2, immediateGold: 5 } },
