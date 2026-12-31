@@ -17,7 +17,11 @@
     "typecheck": "tsc -p tsconfig.base.json --noEmit",
     "sim": "tsx apps/simulator/src/cli.ts",
     "tournament": "tsx apps/tournament/src/cli.ts",
-    "audit:balance": "tsx apps/tournament/src/balanceAudit.ts"
+    "audit:balance": "tsx apps/tournament/src/balanceAudit.ts",
+    "studio": "tsx apps/commentary-studio/src/server/index.ts",
+    "studio:dev": "vite --config apps/commentary-studio/vite.config.ts",
+    "studio:build": "vite build --config apps/commentary-studio/vite.config.ts",
+    "studio:cli": "tsx apps/commentary-studio/src/cli.ts"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",
