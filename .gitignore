@@ -10,3 +10,8 @@ tools/node/
 replays/local_*.json
 replays/audio/
 reports/local_*.json
+apps/commentary-studio/workspace/
+apps/commentary-studio/output/
+apps/commentary-studio/studio.config.local.json
+*.mp4
+*.mp3

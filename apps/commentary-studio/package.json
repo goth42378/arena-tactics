@@ -1,0 +1,7 @@
+{
+  "name": "@arena/commentary-studio",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "《弈境：封神西游》独立赛事解说工坊 — 战局情报引擎、双人多风格脚本、可插拔 LLM 编剧、多轨神经配音、智能导播与一键 MP4 出片"
+}

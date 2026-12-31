@@ -21,7 +21,8 @@
       "@arena/game-core": ["packages/game-core/src/index.ts"],
       "@arena/ai-sdk": ["packages/ai-sdk/src/index.ts"],
       "@arena/bots": ["packages/bots/src/index.ts"],
-      "@arena/replay": ["packages/replay/src/index.ts"]
+      "@arena/replay": ["packages/replay/src/index.ts"],
+      "@arena/art/*": ["apps/client/src/art/*"]
     }
   },
   "include": [

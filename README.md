@@ -34,6 +34,7 @@
 - `启动AI竞技场.bat` — 直接进入 8 AI 竞技场观战与比赛界面
 - `启动战斗沙盒.bat` — 直接进入 8×7 自由布阵战斗沙盒
 - `运行批量比赛.bat` — 启动无界面多核 AI 批量联赛并输出统计报告
+- `启动解说工坊.bat` — 启动独立赛事解说工坊与一键出片演播室（双人配音 / 智能导播 / 动态胜率 / 16:9 & 9:16 MP4 导出）
 
 ---
 
@@ -46,6 +47,11 @@ npm test
 # TypeScript 严格类型检查 & 生产构建
 npm run typecheck
 npm run build
+npm run studio:build
+
+# 启动独立赛事解说工坊（Web 演播室 / 命令行批量分析与出片）
+npm run studio -- --open
+npm run studio:cli -- analyze --style douququ --host duo
 
 # ArenaBot v1 公共裁判接口自检
 $env:TSX_TSCONFIG_PATH="./tsconfig.base.json"
