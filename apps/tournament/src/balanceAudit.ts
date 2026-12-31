@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn, execSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { SeededRng, deriveSeed } from '@arena/shared';
 import { ALL_TRAITS, CHAMPION_BY_ID, ITEM_BY_ID, SEASON1_RULES, getActiveBreakpoint } from '@arena/content';
 import { MatchEngine } from '@arena/game-core';
@@ -899,19 +899,35 @@ async function main() {
     }
   } else {
     const rawEntrants = args.entrants ?? '';
-    const entrants: EntrantSpec[] = rawEntrants
+    const rawPairs = rawEntrants
       .split(',')
       .map((s) => s.trim())
-      .filter(Boolean)
-      .map((pair, idx) => {
-        const eq = pair.indexOf('=');
-        if (eq > 0) {
-          const name = pair.slice(0, eq).trim();
-          const entryPath = pair.slice(eq + 1).trim();
-          return { id: name.toLowerCase().replace(/[^a-z0-9]+/g, '_'), name, entryPath };
+      .filter(Boolean);
+    const entrants: EntrantSpec[] = [];
+    for (const pair of rawPairs) {
+      const eq = pair.indexOf('=');
+      if (eq > 0) {
+        const name = pair.slice(0, eq).trim();
+        const entryPath = pair.slice(eq + 1).trim();
+        if (!name || /^(?:ai|bot|guest|player|seat|p|agent|test|demo|unnamed)?[-_\s#]*\d+$/i.test(name)) {
+          throw new Error(`外部策略名称 "${name}" 不能是纯编号或占位代号，请提供正式策略名称`);
         }
-        return { id: `guest_${idx + 1}`, name: `Guest_${idx + 1}`, entryPath: pair };
-      });
+        entrants.push({ id: name.toLowerCase().replace(/[^a-z0-9\u4e00-\u9fa5]+/g, '_'), name, entryPath });
+      } else {
+        const resolvedPath = path.resolve(pair);
+        const mod = await import(pathToFileURL(resolvedPath).href);
+        const bot = mod?.default;
+        const metaName = typeof bot?.meta?.name === 'string' ? bot.meta.name.trim() : '';
+        if (!metaName || /^(?:ai|bot|guest|player|seat|p|agent|test|demo|unnamed)?[-_\s#]*\d+$/i.test(metaName)) {
+          throw new Error(`外部策略 ${pair} 必须在 meta.name 中声明正式策略名称（不能使用纯编号或匿名）`);
+        }
+        const metaId =
+          typeof bot?.meta?.id === 'string' && bot.meta.id.trim()
+            ? bot.meta.id.trim()
+            : metaName.toLowerCase().replace(/[^a-z0-9\u4e00-\u9fa5]+/g, '_');
+        entrants.push({ id: metaId, name: metaName, entryPath: pair });
+      }
+    }
     if (entrants.length === 0) {
       throw new Error('--entrants is required in external mode (format: Name1=path1,Name2=path2,...)');
     }

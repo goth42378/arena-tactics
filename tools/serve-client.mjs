@@ -3,6 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { exec } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { handleLlmProxyRequest } from './llm-proxy.mjs';
+import { handleTtsSpeakRequest, handleTtsDubBatchRequest, serveAudioFile } from './tts-service.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, '..');
@@ -48,24 +50,50 @@ if (!fs.existsSync(path.join(distDir, 'index.html'))) {
 const server = http.createServer((req, res) => {
   const rawUrl = (req.url || '/').split('?')[0];
 
+  // Local CORS-free relay for user-configured LLM commentary post-processing
+  if (rawUrl === '/api/llm/chat') {
+    void handleLlmProxyRequest(req, res);
+    return;
+  }
+
+  // Local Neural TTS synthesis & batch dubbing endpoints
+  if (rawUrl === '/api/tts/speak') {
+    void handleTtsSpeakRequest(req, res);
+    return;
+  }
+  if (rawUrl === '/api/tts/dub-script') {
+    void handleTtsDubBatchRequest(req, res);
+    return;
+  }
+  if (rawUrl.startsWith('/replays/audio/')) {
+    serveAudioFile(rawUrl, res);
+    return;
+  }
+
   // Read-only list of local replay JSONs in repoRoot/replays/
   if (rawUrl === '/api/replays') {
     const items = [];
     if (fs.existsSync(replaysDir)) {
-      for (const name of fs.readdirSync(replaysDir).filter((f) => f.endsWith('.json')).sort()) {
+      const files = fs.readdirSync(replaysDir).filter((f) => f.endsWith('.json') && !f.endsWith('.script.json')).sort();
+      for (const name of files) {
         try {
           const full = path.join(replaysDir, name);
           const parsed = JSON.parse(fs.readFileSync(full, 'utf8'));
           const champ = parsed?.finalStandings?.[0];
+          const matchId = parsed.matchId || name;
+          const scriptPath = path.join(replaysDir, `${matchId}.script.json`);
+          const baseScriptPath = path.join(replaysDir, `${name.replace(/\.json$/i, '')}.script.json`);
+          const hasCuratedScript = fs.existsSync(scriptPath) || fs.existsSync(baseScriptPath);
           items.push({
             filename: name,
-            matchId: parsed.matchId || name,
+            matchId,
             seed: parsed.seed ?? 0,
             rounds: parsed.roundHashes?.length ?? 0,
             champion: champ?.name ?? '',
             championBotId: champ?.botId ?? '',
             championHp: champ?.hp ?? 0,
             finalRoundKey: parsed.roundHashes?.[parsed.roundHashes.length - 1]?.roundKey ?? '',
+            hasCuratedScript,
           });
         } catch {
           // skip unreadable json

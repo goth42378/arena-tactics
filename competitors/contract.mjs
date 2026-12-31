@@ -40,10 +40,23 @@ export function viewV1(o){
   }
 }
 
+const NUMERIC_ONLY_NAME = /^(?:ai|bot|guest|player|seat|p|agent|test|demo|unnamed)?[-_\s#]*\d+$/i
+
+export function isValidBotName(name){
+  if(typeof name!=='string')return false
+  const trimmed=name.trim()
+  if(trimmed.length<2||trimmed.length>24)return false
+  if(NUMERIC_ONLY_NAME.test(trimmed))return false
+  return true
+}
+
 export function checkBot(bot){
   const required=['chooseAugment','chooseAuctionBid','planRound']
   for(const key of ['id','code','name','style','description','version','accentColor']){
     if(typeof bot?.meta?.[key]!=='string'||!bot.meta[key].trim())throw Error('ArenaBot v1: missing meta.'+key)
+  }
+  if(!isValidBotName(bot.meta.name)){
+    throw Error(`ArenaBot v1: meta.name "${bot.meta.name}" must be a real strategy name (2-24 chars, not a numeric code like AI-01/guest1/p0)`)
   }
   for(const key of [...required,'chooseMechanicalConstruct','chooseTradeReward']){
     if(!required.includes(key)&&bot[key]===undefined)continue

@@ -8,4 +8,5 @@ Thumbs.db
 tools/node/
 .vite/
 replays/local_*.json
+replays/audio/
 reports/local_*.json

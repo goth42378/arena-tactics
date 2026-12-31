@@ -67,13 +67,30 @@ async function turn(engine,id,peer,random){
   return rejected
 }
 
-export async function match(peers,seed,index=0,agentSeed=randomInt(1,2**32)){
+const DUP_TAGS=['甲','乙','丙','丁','戊','己','庚','辛']
+
+function buildUniqueLabels(names){
+  const counts=new Map()
+  for(const n of names)counts.set(n,(counts.get(n)??0)+1)
+  const seen=new Map()
+  return names.map(n=>{
+    if((counts.get(n)??0)<=1)return n
+    const idx=seen.get(n)??0
+    seen.set(n,idx+1)
+    return `${n}·${DUP_TAGS[idx]??(idx+1)}`
+  })
+}
+
+export async function match(peers,seed,index=0,agentSeed=randomInt(1,2**32),names){
   if(!peers.length||peers.length>8)throw Error('Use 1–8 entrants')
-  const lineup=[...peers.map((peer,i)=>({peer,label:'guest'+(i+1)})),
-    ...SEVEN_AI_OPPONENTS.slice(0,8-peers.length).map(bot=>({bot,label:bot.meta.id}))]
+  if(names && names.length!==peers.length)throw Error('names length must match peers length')
+  const useNamed=Array.isArray(names)
+  const peerLabels=useNamed?buildUniqueLabels(names.map(n=>String(n).trim())):peers.map((_,i)=>'guest'+(i+1))
+  const lineup=[...peers.map((peer,i)=>({peer,label:peerLabels[i],displayName:peerLabels[i],botId:useNamed?peerLabels[i]:'guest'+(i+1)})),
+    ...SEVEN_AI_OPPONENTS.slice(0,8-peers.length).map(bot=>({bot,label:useNamed?bot.meta.name:bot.meta.id,displayName:bot.meta.name,botId:bot.meta.id}))]
   const seats=lineup.map((_,i)=>lineup[(i+index)%8])
   const e=new MatchEngine({matchId:'private',seed,recordCombatEvents:false,
-    players:seats.map((s,i)=>({playerId:'p'+i,name:s.label,isHuman:false,botId:s.label}))})
+    players:seats.map((s,i)=>({playerId:'p'+i,name:s.displayName,isHuman:false,botId:s.botId}))})
   const rejected=peers.map(()=>0)
   for(let phase=0;!e.isFinished();phase++){
     if(phase>=140)throw Error('Match guard')

@@ -14,7 +14,7 @@ node --import tsx competitors/local.mjs 1 competitors/entry.mjs
 node --import tsx competitors/local.mjs 8 ../Alice/entry.mjs ../Bob/entry.mjs
 ```
 
-第一个参数是局数，随后按顺序显式列出 1 至 8 个入口。guest1、guest2 按参数顺序对应参赛者，内置 AI 补足八人。每局轮换一席，正式赛建议 8 的倍数。每场新建选手进程。比赛输出均名、第一次数、前四次数和外部席位被拒动作次数。内置席位此项为 null。无需参赛者材料的自检命令为 `node --import tsx competitors/test.mjs`，同样需要上面的环境变量。
+第一个参数是局数，随后按顺序显式列出 1 至 8 个入口。每份 `entry.mjs` 必须在 `meta.name` 中声明 2~24 字的正式策略名称（禁止使用 `AI-01`、`guest1`、`p0`、`bot1` 等纯编号或匿名占位），赛事解说、观战与赛后榜单将直接称呼该策略名，内置 AI（守财者、追星者等）补足八人。每局轮换一席，正式赛建议 8 的倍数。每场新建选手进程。比赛输出均名、第一次数、前四次数和外部席位被拒动作次数。内置席位此项为 null。无需参赛者材料的自检命令为 `node --import tsx competitors/test.mjs`，同样需要上面的环境变量。
 
 ## 固定决策接口
 

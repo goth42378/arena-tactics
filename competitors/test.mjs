@@ -20,17 +20,34 @@ for(const n of [1,2,8]){
     for(let i=1;i<=n;i++)assert.ok(ranking.includes('guest'+i))
   } finally {peers.forEach(p=>p.close())}
 }
+// Verify named matches report actual strategy names instead of guest numbers
+{
+  const peers=[baseline()]
+  try {
+    const {ranking,rejected}=await match(peers,32167,4,57861,['玄机策略'])
+    assert.equal(new Set(ranking).size,8)
+    assert.equal(rejected.length,1)
+    assert.ok(ranking.includes('玄机策略'))
+    assert.ok(ranking.includes('守财者'))
+  } finally {peers.forEach(p=>p.close())}
+}
 for(const script of ['process.exit(0)',"process.stdin.once('data',()=>console.log('invalid'))",
   "process.stdin.once('data',()=>console.log('x'.repeat(8500)))"]){
   const peer=local('-e',script)
   try {await assert.rejects(peer.ask({}),/Entrant disconnected|Channel unavailable/)}
   finally {peer.close()}
 }
-console.log('PASS: 1/2/8 seats, disconnect, invalid JSON and oversized reply')
+console.log('PASS: 1/2/8 seats, named matches, disconnect, invalid JSON and oversized reply')
 
-import {viewV1,checkBot} from './contract.mjs'
+import {viewV1,checkBot,isValidBotName} from './contract.mjs'
 import sample from './entry.mjs'
 checkBot(sample)
+assert.equal(isValidBotName('追星者'),true)
+assert.equal(isValidBotName('潮汐 V1'),true)
+for(const bad of ['','A','AI-01','guest1','bot_2','p0','seat3','12345']){
+  assert.equal(isValidBotName(bad),false,`expected "${bad}" to be rejected`)
+  assert.throws(()=>checkBot({...sample,meta:{...sample.meta,name:bad}}),/meta\.name/)
+}
 assert.throws(()=>checkBot({...sample,planRound:null}),/planRound/)
 assert.throws(()=>checkBot({...sample,chooseAuctionBid:async()=>null}),/chooseAuctionBid/)
 const common={board:[{championId:'x',items:[],internalOnly:'SECRET'}],augments:[],activeTraits:{},constructChoice:{}}

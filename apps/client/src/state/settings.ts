@@ -1,5 +1,14 @@
 import type { MatchReplayFile } from '@arena/replay';
 
+export interface LlmCommentaryConfig {
+  providerId: string;
+  baseUrl: string;
+  apiKey: string;
+  model: string;
+  customPersona: string;
+  autoGenerateOnReplay: boolean;
+}
+
 export interface ClientSettings {
   prepTimerMode: 'normal' | 'fast' | 'infinite';
   autoReady: boolean;
@@ -9,6 +18,11 @@ export interface ClientSettings {
   sfxVolume: number; // 0..1
   ambientEnabled: boolean;
   ambientVolume: number; // 0..1
+  commentarySpeech: 'off' | 'highlights' | 'all';
+  commentaryVoice: string;
+  commentaryStyle: 'douququ' | 'esports' | 'pingshu';
+  smartDirector: boolean;
+  llmCommentary: LlmCommentaryConfig;
   hotkeys: {
     refresh: string;
     buyXp: string;
@@ -17,6 +31,15 @@ export interface ClientSettings {
     pause: string;
   };
 }
+
+export const DEFAULT_LLM_CONFIG: LlmCommentaryConfig = {
+  providerId: 'deepseek',
+  baseUrl: 'https://api.deepseek.com/v1',
+  apiKey: '',
+  model: 'deepseek-chat',
+  customPersona: '',
+  autoGenerateOnReplay: false,
+};
 
 export const DEFAULT_SETTINGS: ClientSettings = {
   prepTimerMode: 'normal',
@@ -27,6 +50,11 @@ export const DEFAULT_SETTINGS: ClientSettings = {
   sfxVolume: 0.65,
   ambientEnabled: false,
   ambientVolume: 0.25,
+  commentarySpeech: 'off',
+  commentaryVoice: 'zh-CN-YunxiNeural',
+  commentaryStyle: 'douququ',
+  smartDirector: true,
+  llmCommentary: DEFAULT_LLM_CONFIG,
   hotkeys: {
     refresh: 'KeyD',
     buyXp: 'KeyF',
@@ -47,6 +75,7 @@ export function loadSettings(): ClientSettings {
     return {
       ...DEFAULT_SETTINGS,
       ...parsed,
+      llmCommentary: { ...DEFAULT_LLM_CONFIG, ...(parsed.llmCommentary ?? {}) },
       hotkeys: { ...DEFAULT_SETTINGS.hotkeys, ...(parsed.hotkeys ?? {}) },
     };
   } catch {

@@ -48,7 +48,7 @@ function createSoloMatch(mode: MatchMode) {
     { playerId: HUMAN_ID, name: '你 (封神执棋人)', isHuman: true, botId: 'human' },
     ...SEVEN_AI_OPPONENTS.map((bot, i) => ({
       playerId: `ai_${i}`,
-      name: `${bot.meta.code} ${bot.meta.name}`,
+      name: bot.meta.name,
       isHuman: false,
       botId: bot.meta.id,
     })),

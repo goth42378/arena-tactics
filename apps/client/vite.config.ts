@@ -2,13 +2,44 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+// @ts-expect-error ESM helper without d.ts
+import { handleLlmProxyRequest } from '../../tools/llm-proxy.mjs';
+// @ts-expect-error ESM helper without d.ts
+import { handleTtsSpeakRequest, handleTtsDubBatchRequest, serveAudioFile } from '../../tools/tts-service.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, '../..');
 
 export default defineConfig({
   root: __dirname,
-  plugins: [react()],
+  plugins: [
+    react(),
+    {
+      name: 'arena-local-services',
+      configureServer(server) {
+        server.middlewares.use((req, res, next) => {
+          const url = (req.url || '').split('?')[0];
+          if (url === '/api/llm/chat') {
+            void handleLlmProxyRequest(req, res);
+            return;
+          }
+          if (url === '/api/tts/speak') {
+            void handleTtsSpeakRequest(req, res);
+            return;
+          }
+          if (url === '/api/tts/dub-script') {
+            void handleTtsDubBatchRequest(req, res);
+            return;
+          }
+          if (url.startsWith('/replays/audio/')) {
+            serveAudioFile(url, res);
+            return;
+          }
+          next();
+        });
+      },
+    },
+  ],
   resolve: {
     alias: {
       '@arena/shared': path.resolve(repoRoot, 'packages/shared/src/index.ts'),
